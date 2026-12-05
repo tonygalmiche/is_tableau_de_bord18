@@ -517,6 +517,8 @@ class TableauDeBordController(http.Controller):
             if k not in ('line_id', 'search_default_view_type') and not k.startswith('pivot_')
         }
         pivot_context.update(line._get_pivot_view_context())
+        # Dans la tuile seulement (pas en plein écran) : nombres arrondis à l'entier
+        pivot_context['is_tdb_pivot']['tile'] = True
         return {
             'type': 'pivot',
             'model': model._name,

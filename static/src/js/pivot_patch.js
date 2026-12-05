@@ -9,9 +9,26 @@
 //   hide_row_totals      : colonne Total de droite retirée
 //   hide_col_totals      : valeurs de la ligne Total vidées (libellé gardé pour replier / déplier)
 //   hide_measures        : ligne des mesures masquée
+//   tile                 : affichage dans la tuile (pas en plein écran) : nombres arrondis à l'entier
 
 import { patch } from "@web/core/utils/patch";
+import { registry } from "@web/core/registry";
 import { PivotModel } from "@web/views/pivot/pivot_model";
+import { PivotRenderer } from "@web/views/pivot/pivot_renderer";
+
+const NUMBER_TYPES = ["float", "monetary", "integer"];
+
+patch(PivotRenderer.prototype, {
+    getFormattedValue(cell) {
+        const options = this.model._getTdbOptions();
+        const field = this.model.metaData.measures[cell.measure];
+        if (options && options.tile && typeof cell.value === "number" && field && NUMBER_TYPES.includes(field.type)) {
+            // Nombres arrondis à l'entier dans la tuile, comme l'ancien rendu (gain de largeur)
+            return registry.category("formatters").get("integer")(Math.round(cell.value));
+        }
+        return super.getFormattedValue(...arguments);
+    },
+});
 
 function isTotalColumn(groupId) {
     return groupId && groupId[1] && groupId[1].length === 0;
