@@ -39,14 +39,14 @@ Le module **is_tableau_de_bord18** est un module développé par InfoSaône perm
 - **Palettes de couleurs** automatiques
 
 #### 📈 Mode Tableau croisé dynamique (Pivot)
-- **Analyse multidimensionnelle** :
-  - Groupement par lignes
-  - Groupement par colonnes
-  - Mesures personnalisables
-- **Support des analyses** :
-  - Analyse 1D (lignes uniquement)
-  - Analyse 2D (lignes × colonnes)
-- **Agrégations** : somme, compte, moyenne, etc.
+- **Vraie vue tableau croisé d'Odoo** dans la tuile, comme le Kanban : dépliage, tri au clic sur une mesure, clic vers les enregistrements ; tuile et plein écran identiques
+- **Réglages de la ligne** : regroupements en lignes et en colonnes (plusieurs séparés par des virgules), mesures (plusieurs séparées par des virgules)
+- **Patch de la vue** (`static/src/js/pivot_patch.js`, actif seulement dans le tableau de bord, clé de contexte `is_tdb_pivot`) :
+  - tri par défaut sur le total de la 1re mesure, ou sur le libellé (ordre d'Odoo, inversé si décroissant) ;
+  - Top N (« Limite ») sur les lignes de premier niveau, total recalculé sur les lignes affichées ;
+  - totaux des lignes ou des colonnes masqués ;
+  - ligne des mesures masquée si « Afficher le titre des données » est décoché
+- Barre de boutons de la vue masquée dans la tuile (disponible en plein écran)
 
 #### 🗂️ Mode Kanban
 - **Rendu natif Odoo** : la tuile monte la vraie vue Kanban du modèle cible (même composant que celui utilisé nativement dans l'application), avec un rendu strictement identique à la vue kanban standard (cartes, couleurs, images, widgets, tags...)
@@ -318,6 +318,13 @@ Les domaines et contextes des recherches enregistrées sont respectés :
 - Consultez la console JavaScript du navigateur
 
 ## 📝 Notes de version
+
+### Version 0.12 (18.0.2.0.12)
+- **Tableau croisé en vraie vue Odoo** (V1) : vue pivot d'Odoo montée dans la tuile (même principe que le Kanban), tuile et plein écran identiques
+- Patch de la vue pivot (`pivot_patch.js`), actif seulement avec la clé de contexte `is_tdb_pivot` : tri par défaut (total ou libellé, croissant ou décroissant), Top N avec total recalculé sur les lignes affichées, totaux des lignes / colonnes masqués, ligne des mesures masquée si le titre des données est décoché
+- Plusieurs mesures possibles (séparées par des virgules) ; plusieurs niveaux de regroupement affichés
+- Rendu du module supprimé pour ce mode (`_get_pivot_data`, dessin JS)
+- Sans migration : réglages existants lus tels quels
 
 ### Version 0.11 (18.0.2.0.11)
 - **Correction** : suppression d'un tableau de bord dont les filtres sont reliés à des lignes, refusée jusqu'ici ; lignes supprimées avant les filtres

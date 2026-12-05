@@ -9,25 +9,38 @@ import { getColor } from "@web/core/colors/colors";
 import { mountComponent } from "@web/env";
 import { View } from "@web/views/view";
 
-// Composant minimal qui monte la vraie vue Kanban Odoo du modèle cible :
-// rendu strictement identique à la vue kanban standard (mêmes templates/widgets),
-// et clic sur une carte ouvre la fiche via le callback openRecord.
-class DashboardKanbanView extends Component {
+// Composant minimal qui monte une vraie vue Odoo du modèle cible (Kanban ou tableau croisé) :
+// rendu strictement identique à la vue standard (mêmes templates/widgets).
+// Kanban : clic sur une carte ouvre la fiche via le callback openRecord.
+// Tableau croisé : réglages de la ligne passés par le contexte (voir pivot_patch.js).
+class DashboardOdooView extends Component {
     static template = xml`<View t-props="viewProps"/>`;
     static components = { View };
-    static props = ["resModel", "domain", "context", "openRecord", "ungroup", "orderBy", "limit"];
+    static props = {
+        type: String,
+        resModel: String,
+        domain: Array,
+        context: Object,
+        openRecord: { type: Function, optional: true },
+        ungroup: { type: Boolean, optional: true },
+        orderBy: { type: Array, optional: true },
+        limit: { optional: true },
+    };
 
     get viewProps() {
         const props = {
             resModel: this.props.resModel,
-            type: "kanban",
+            type: this.props.type,
             domain: this.props.domain,
             context: this.props.context,
             // Masque systématiquement le panneau de recherche/statistiques (compteurs, filtres)
-            // que certaines vues Kanban affichent en haut, pour ne garder que les vignettes.
+            // que certaines vues affichent en haut, pour ne garder que le contenu.
             display: { controlPanel: false, searchPanel: false },
-            selectRecord: this.props.openRecord,
         };
+        if (this.props.type !== "kanban") {
+            return props;
+        }
+        props.selectRecord = this.props.openRecord;
         if (this.props.limit) {
             props.limit = this.props.limit;
         }
@@ -586,8 +599,8 @@ export class DashboardFormController extends FormController {
             return;
         }
 
-        // Si la tuile n'est plus en Kanban (changement de mode), détruire la vue montée précédemment
-        if (data.type !== 'kanban' && this.kanbanApps[lineId]) {
+        // Si la tuile n'est plus une vue Odoo montée (changement de mode), détruire la vue montée précédemment
+        if (!['kanban', 'pivot'].includes(data.type) && this.kanbanApps[lineId]) {
             this.kanbanApps[lineId].destroy();
             delete this.kanbanApps[lineId];
         }
@@ -605,7 +618,7 @@ export class DashboardFormController extends FormController {
                 this.renderGraphData(container, data);
                 break;
             case 'pivot':
-                this.renderPivotData(container, data);
+                this.renderPivotData(lineId, container, data);
                 break;
             case 'kanban':
                 this.renderKanbanData(lineId, container, data);
@@ -625,9 +638,10 @@ export class DashboardFormController extends FormController {
         container.className = "dashboard-item h-100 o_kanban_dashboard_tile";
 
         try {
-            const app = await mountComponent(DashboardKanbanView, container, {
+            const app = await mountComponent(DashboardOdooView, container, {
                 env: this.env,
                 props: {
+                    type: "kanban",
                     resModel: data.model,
                     domain: data.domain || [],
                     context: data.context || {},
@@ -640,6 +654,31 @@ export class DashboardFormController extends FormController {
             this.kanbanApps[lineId] = app;
         } catch (error) {
             this.renderError(lineId, "Erreur lors de l'affichage du Kanban: " + error.message);
+        }
+    }
+
+    async renderPivotData(lineId, container, data) {
+        if (this.kanbanApps[lineId]) {
+            this.kanbanApps[lineId].destroy();
+            delete this.kanbanApps[lineId];
+        }
+
+        container.innerHTML = '';
+        container.className = "dashboard-item h-100 o_pivot_dashboard_tile";
+
+        try {
+            const app = await mountComponent(DashboardOdooView, container, {
+                env: this.env,
+                props: {
+                    type: "pivot",
+                    resModel: data.model,
+                    domain: data.domain || [],
+                    context: data.context || {},
+                },
+            });
+            this.kanbanApps[lineId] = app;
+        } catch (error) {
+            this.renderError(lineId, "Erreur lors de l'affichage du tableau croisé: " + error.message);
         }
     }
 
@@ -879,105 +918,6 @@ export class DashboardFormController extends FormController {
         return rounded.toLocaleString('fr-FR');
     }
 
-    renderPivotData(container, data) {
-        // Support 2D matrix: data.data = { columns: [{label}], rows: [{row, values:[]}], measure_label, row_label, col_label }
-        if (data.data && data.data.columns && data.data.rows) {
-            const cols = data.data.columns;
-            const rows = data.data.rows;
-            const measureLabel = data.data.measure_label || 'Total';
-            const rowLabel = data.data.row_label || 'Lignes';
-            const colLabel = data.data.col_label || 'Colonnes';
-            const colTotals = data.data.col_totals || null;
-            const grandTotal = data.data.grand_total || null;
-            const showRowTotals = rows.length > 0 && rows[0].hasOwnProperty('row_total');
-            const showColTotals = colTotals !== null;
-            const showDataTitle = data.show_data_title !== undefined ? data.show_data_title : true;
-            
-            let html = '<div class="h-100 d-flex flex-column">';
-            if (showDataTitle) {
-                html += '<div class="px-2 pt-2"><small class="text-muted">Mesure: <strong>' + measureLabel + '</strong></small></div>';
-            }
-            html += '<div class="table-responsive flex-grow-1 px-2"><table class="table table-sm table-hover mb-0" style="font-size: 0.9rem;">';
-            
-            // header avec libellés améliorés
-            html += '<thead class="table-light"><tr>';
-            html += '<th class="border-end" style="background-color: #f8f9fa;">' + rowLabel + '</th>';
-            for (const c of cols) html += '<th class="text-end">' + c.label + '</th>';
-            if (showRowTotals) {
-                html += '<th class="text-end border-start fw-bold" style="background-color: #e9ecef;">Total</th>';
-            }
-            html += '</tr></thead>';
-            
-            // body
-            html += '<tbody>';
-            for (const r of rows) {
-                html += '<tr><td class="border-end fw-bold" style="background-color: #fafbfc;">' + r.row + '</td>';
-                for (const v of (r.values || [])) {
-                    const formattedValue = this.formatNumber(v);
-                    html += '<td class="text-end">' + formattedValue + '</td>';
-                }
-                if (showRowTotals) {
-                    const total = r.row_total !== undefined ? r.row_total : (r.values || []).reduce((a, b) => a + (b || 0), 0);
-                    const formattedTotal = this.formatNumber(total);
-                    html += '<td class="text-end border-start fw-bold" style="background-color: #f8f9fa;">' + formattedTotal + '</td>';
-                }
-                html += '</tr>';
-            }
-            
-            // footer totals by column
-            if (showColTotals) {
-                html += '<tr class="table-secondary border-top border-2"><td class="border-end fw-bold">Total</td>';
-                for (const t of colTotals) {
-                    const formattedValue = this.formatNumber(t);
-                    html += '<td class="text-end fw-bold">' + formattedValue + '</td>';
-                }
-                if (showRowTotals && grandTotal !== null) {
-                    const formattedGrand = this.formatNumber(grandTotal);
-                    html += '<td class="text-end border-start fw-bold">' + formattedGrand + '</td>';
-                } else if (showRowTotals) {
-                    // Calculer le grand total si pas fourni
-                    const grand = colTotals.reduce((a, b) => a + b, 0);
-                    const formattedGrand = this.formatNumber(grand);
-                    html += '<td class="text-end border-start fw-bold">' + formattedGrand + '</td>';
-                }
-                html += '</tr>';
-            }
-            html += '</tbody></table></div></div>';
-            container.innerHTML = html;
-            container.className = "dashboard-item h-100";
-            return;
-        }
-
-        // 1D list fallback avec libellés améliorés
-        const measureLabel = data.measure_label || 'Valeur';
-        const rowLabel = data.row_label || 'Lignes';
-        const showTotal = data.total !== undefined;
-        const showDataTitle = data.show_data_title !== undefined ? data.show_data_title : true;
-        
-        let html = '<div class="h-100 d-flex flex-column">';
-        if (showDataTitle) {
-            html += '<div class="px-2 pt-2"><small class="text-muted">Mesure: <strong>' + measureLabel + '</strong></small></div>';
-        }
-        html += '<div class="table-responsive flex-grow-1 px-2"><table class="table table-sm table-hover mb-0" style="font-size: 0.9rem;">';
-        html += '<thead class="table-light"><tr><th>' + rowLabel + '</th><th class="text-end">' + measureLabel + '</th></tr></thead>';
-        html += '<tbody>';
-        
-        for (const row of (data.data || [])) {
-            const formattedValue = this.formatNumber(row.value);
-            html += '<tr><td>' + row.row + '</td><td class="text-end fw-bold">' + formattedValue + '</td></tr>';
-        }
-        
-        // Ajouter une ligne de total UNIQUEMENT si fourni par le backend
-        if (showTotal) {
-            const formattedTotal = this.formatNumber(data.total);
-            html += '<tr class="table-secondary border-top border-2"><td class="fw-bold">Total</td><td class="text-end fw-bold">' + formattedTotal + '</td></tr>';
-        }
-        
-        html += '</tbody></table></div></div>';
-        container.innerHTML = html;
-        container.className = "dashboard-item h-100";
-    }
-
     renderError(lineId, message) {
         const container = document.getElementById(`dashboard_item_${lineId}`);
         if (container) {
@@ -1121,9 +1061,9 @@ registry.category("views").add("form", {
             }
         }
         
-        renderPivotData(container, data) {
+        async renderPivotData(lineId, container, data) {
             if (this.isDashboard()) {
-                return DashboardFormController.prototype.renderPivotData.call(this, container, data);
+                return DashboardFormController.prototype.renderPivotData.call(this, lineId, container, data);
             }
         }
 

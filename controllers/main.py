@@ -418,7 +418,7 @@ class TableauDeBordController(http.Controller):
             if view_type == 'graph':
                 return self._get_graph_data(model, domain, ctx, line)
             elif view_type == 'pivot':
-                return self._get_pivot_data(model, domain, ctx, line)
+                return self._get_pivot_view_data(model, domain, ctx, line)
             elif view_type == 'kanban':
                 return self._get_kanban_data(model, domain, ctx, line)
             else:
@@ -507,6 +507,21 @@ class TableauDeBordController(http.Controller):
             'ungroup': ungroup,
             'order_by': self._get_field_ids_order_by(model, line, use_sequence_fallback=True),
             'limit': limit,
+        }
+
+    def _get_pivot_view_data(self, model, domain, context, line):
+        """Prépare les données pour monter la vraie vue tableau croisé d'Odoo côté client :
+        réglages de la ligne passés par le contexte (lus par la vue et par son patch)"""
+        pivot_context = {
+            k: v for k, v in context.items()
+            if k not in ('line_id', 'search_default_view_type') and not k.startswith('pivot_')
+        }
+        pivot_context.update(line._get_pivot_view_context())
+        return {
+            'type': 'pivot',
+            'model': model._name,
+            'domain': clean_for_json(domain),
+            'context': clean_for_json(pivot_context),
         }
 
     def _get_list_data(self, model, domain, context, line=None):
@@ -1374,234 +1389,6 @@ class TableauDeBordController(http.Controller):
         except (ValueError, AttributeError):
             # Si ce n'est pas un nombre, tri alphabétique insensible à la casse
             return (2, label_str.lower())
-
-    def _sort_and_limit_rows(self, rows, context, limit, is_2d=False):
-        """Trie et limite les lignes selon les paramètres du contexte
-        
-        Args:
-            rows: Liste de dict avec clé 'row' (et 'value' pour 1D ou 'values' pour 2D)
-            context: Contexte contenant pivot_sort_by et pivot_sort_order
-            limit: Nombre max de lignes à retourner (None = pas de limite)
-            is_2d: True pour pivot 2D (avec 'values'), False pour 1D (avec 'value')
-        
-        Returns:
-            Liste triée et limitée
-        """
-        sort_by = context.get('pivot_sort_by', 'row')
-        sort_order = context.get('pivot_sort_order', 'asc')
-        reverse = (sort_order == 'desc')
-        
-        if sort_by == 'total':
-            # Trier par le total
-            if is_2d:
-                rows.sort(key=lambda r: sum(r['values']), reverse=reverse)
-            else:
-                rows.sort(key=lambda r: r['value'], reverse=reverse)
-        else:
-            # Trier par le libellé de la ligne
-            rows.sort(key=lambda r: self._sort_key_smart(r['row']), reverse=reverse)
-        
-        # Appliquer la limite après le tri
-        if limit and limit > 0:
-            rows = rows[:limit]
-        
-        return rows
-
-    def _get_pivot_data(self, model, domain, context, line=None):
-        """Génère les données pour un tableau croisé; support 1D (lignes) et 2D (lignes x colonnes).
-        Utilise les informations du contexte du filtre pour respecter les paramètres de la vue pivot standard."""
-        
-        # Récupérer show_data_title
-        show_data_title = context.get('show_data_title', True)
-        
-        # Déterminer la limite
-        limit = None  # Pas de limite par défaut pour les pivots
-        if line and hasattr(line, 'limit') and line.limit > 0:
-            limit = line.limit
-        
-        # Récupérer les groupements et mesures depuis le contexte (priorité au contexte du filtre)
-        row_gb = context.get('pivot_row_groupby') or context.get('graph_groupbys') or context.get('group_by')
-        if isinstance(row_gb, list):
-            row_gb = row_gb[0] if row_gb else None
-        
-        # Vérifier les deux noms possibles (pivot_column_groupby du filtre et pivot_col_groupby de la ligne)
-        col_gb = context.get('pivot_column_groupby') or context.get('pivot_col_groupby')
-        if isinstance(col_gb, list):
-            col_gb = col_gb[0] if col_gb else None
-        
-        # Pour la mesure, utiliser graph_measure du contexte si pivot_measures n'est pas défini
-        measures = context.get('pivot_measures') or context.get('graph_measure') or context.get('measure')
-        if isinstance(measures, list):
-            measure = measures[0] if measures else None
-        else:
-            measure = measures
-
-        use_count = not measure or str(measure) in ('count', '__count')
-        fields = [] if use_count else [f"{measure}:sum"]
-        
-        # Récupérer le libellé de la mesure
-        measure_label = "Nombre"
-        if measure and measure not in ('count', '__count'):
-            try:
-                field_info = model.fields_get([measure])
-                measure_label = field_info.get(measure, {}).get('string', measure)
-            except Exception:
-                measure_label = measure
-        
-        # Récupérer les libellés des groupements
-        row_label = "Lignes"
-        col_label = "Colonnes"
-        if row_gb:
-            try:
-                row_field = row_gb.split(':')[0]
-                field_info = model.fields_get([row_field])
-                row_label = field_info.get(row_field, {}).get('string', row_field)
-            except Exception:
-                row_label = row_gb
-        if col_gb:
-            try:
-                col_field = col_gb.split(':')[0]
-                field_info = model.fields_get([col_field])
-                col_label = field_info.get(col_field, {}).get('string', col_field)
-            except Exception:
-                col_label = col_gb
-
-        if row_gb and col_gb:
-            # 2D pivot
-            # Ne pas appliquer la limite au read_group, on triera et limitera après
-            try:
-                results = model.read_group(domain, fields=fields or ["__count"], groupby=[row_gb, col_gb], lazy=False)
-            except Exception:
-                results = []
-            
-            # Récupérer les mappings pour les champs Selection
-            row_selection_map = self._get_selection_map(model, row_gb.split(':')[0])
-            col_selection_map = self._get_selection_map(model, col_gb.split(':')[0])
-            
-            # Construire la structure des colonnes et des lignes
-            col_labels = []
-            col_index = {}
-            rows_map = {}
-            
-            for r in results:
-                rlab = self._extract_label_from_record(r, row_gb, row_selection_map)
-                clab = self._extract_label_from_record(r, col_gb, col_selection_map)
-                
-                if clab not in col_index:
-                    col_index[clab] = len(col_labels)
-                    col_labels.append(clab)
-                
-                if rlab not in rows_map:
-                    rows_map[rlab] = []
-                
-                # Assurer la taille de la liste des lignes
-                while len(rows_map[rlab]) < len(col_labels):
-                    rows_map[rlab].append(0)
-                
-                val = (r.get('__count') if use_count else (r.get(f"{measure}_sum") or r.get(measure) or 0)) or 0
-                rows_map[rlab][col_index[clab]] = val
-            
-            # Assurer que toutes les lignes ont la largeur complète
-            for rlab, vals in rows_map.items():
-                if len(vals) < len(col_labels):
-                    vals.extend([0] * (len(col_labels) - len(vals)))
-            
-            # Construire la liste des lignes
-            rows = [{'row': rlab, 'values': vals} for rlab, vals in rows_map.items()]
-            
-            # Trier et limiter
-            rows = self._sort_and_limit_rows(rows, context, limit, is_2d=True)
-            
-            # Calculer les totaux si demandé
-            show_row_totals = context.get('pivot_show_row_totals', True)
-            show_col_totals = context.get('pivot_show_col_totals', True)
-            
-            col_totals = None
-            if show_col_totals and rows:
-                # Calculer le total de chaque colonne
-                col_totals = [0] * len(col_labels)
-                for row in rows:
-                    for i, val in enumerate(row['values']):
-                        col_totals[i] += val
-            
-            # Ajouter le total de ligne à chaque ligne si demandé
-            if show_row_totals:
-                for row in rows:
-                    row['row_total'] = sum(row['values'])
-            
-            # sort columns by label for stability
-            columns = [{'key': i, 'label': lbl} for i, lbl in enumerate(col_labels)]
-            
-            result = {
-                'type': 'pivot',
-                'data': {
-                    'columns': columns,
-                    'rows': rows,
-                    'measure_label': measure_label,
-                    'row_label': row_label,
-                    'col_label': col_label,
-                },
-                'show_data_title': show_data_title,
-            }
-            
-            # Ajouter les totaux au résultat
-            if show_col_totals and col_totals is not None:
-                result['data']['col_totals'] = col_totals
-                if show_row_totals:
-                    # Ajouter aussi le grand total (total des totaux)
-                    result['data']['grand_total'] = sum(col_totals)
-            
-            return result
-
-        # 1D pivot (lignes uniquement)
-        data_rows = []
-        if row_gb:
-            # Récupérer le mapping pour les champs Selection
-            row_selection_map = self._get_selection_map(model, row_gb.split(':')[0])
-            
-            # Ne pas appliquer la limite au read_group, on triera et limitera après
-            try:
-                results = model.read_group(domain, fields=fields or ["__count"], groupby=[row_gb], lazy=False)
-                for r in results:
-                    label = self._extract_label_from_record(r, row_gb, row_selection_map)
-                    value = (r.get('__count') if use_count else (r.get(f"{measure}_sum") or r.get(measure))) or 0
-                    data_rows.append({'row': label, 'value': value})
-            except Exception:
-                pass
-
-        if not data_rows:
-            # Retourner un total cohérent (sum de measure si défini, sinon count)
-            total_value = None
-            if not use_count:
-                try:
-                    res = model.read_group(domain, fields=[f"{measure}:sum"], groupby=[], lazy=False)
-                    if res and isinstance(res, list):
-                        total_value = res[0].get(f"{measure}_sum") or 0
-                except Exception:
-                    total_value = None
-            if total_value is None:
-                total_value = model.search_count(domain)
-            data_rows = [{'row': 'Total', 'value': total_value}]
-        else:
-            # Trier et limiter (sauf si c'est juste le total)
-            data_rows = self._sort_and_limit_rows(data_rows, context, limit, is_2d=False)
-        
-        # Calculer le total général pour les pivots 1D si demandé
-        show_col_totals = context.get('pivot_show_col_totals', True)
-        result = {
-            'type': 'pivot',
-            'data': data_rows,
-            'measure_label': measure_label,
-            'row_label': row_label,
-            'show_data_title': show_data_title,
-        }
-        
-        # Ajouter le total si demandé et si ce n'est pas déjà un total unique
-        if show_col_totals and data_rows and not (len(data_rows) == 1 and data_rows[0]['row'] == 'Total'):
-            total_value = sum(row['value'] for row in data_rows)
-            result['total'] = total_value
-        
-        return result
 
     def _get_fields_from_view(self, model, view_type, view_id=None):
         """Récupère les champs et leurs libellés depuis la vue list/tree.

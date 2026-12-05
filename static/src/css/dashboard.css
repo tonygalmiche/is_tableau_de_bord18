@@ -62,6 +62,32 @@
     overflow: auto;
 }
 
+/* Tableau croisé : vraie vue Odoo montée dans la tuile (voir pivot_patch.js) */
+.o_pivot_dashboard_tile {
+    height: 100%;
+    overflow: hidden;
+}
+
+.o_pivot_dashboard_tile > div {
+    height: 100%;
+}
+
+.o_pivot_dashboard_tile .o_content {
+    height: 100%;
+    width: 100%;
+    overflow: auto;
+}
+
+/* Barre de boutons de la vue (mesures, inverser, tout déplier, export) masquée dans la tuile,
+   disponible en plein écran */
+.o_pivot_dashboard_tile .o_pivot_buttons {
+    display: none !important;
+}
+
+.o_pivot_dashboard_tile .o_pivot {
+    margin: 0 !important;
+}
+
 /* Masque les bandeaux statistiques que certains modules ajoutent au-dessus des vraies
    vues Kanban via un js_class dédié (le SearchPanel standard est déjà masqué côté JS
    via display.searchPanel). Ajouter ici la classe de chaque nouveau bandeau rencontré. */

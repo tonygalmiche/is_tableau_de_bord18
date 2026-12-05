@@ -769,13 +769,39 @@ class IsTableauDeBordLine(models.Model):
             context['graph_mode'] = self.graph_chart_type
         if self.graph_aggregator:
             context['graph_aggregator'] = self.graph_aggregator
-        if self.pivot_measure:
-            context['pivot_measures'] = [g.strip() for g in self.pivot_measure.split(',')]
-        if self.pivot_row_groupby:
-            context['pivot_row_groupby'] = [g.strip() for g in self.pivot_row_groupby.split(',')]
-        if self.pivot_col_groupby:
-            context['pivot_column_groupby'] = [g.strip() for g in self.pivot_col_groupby.split(',')]
+        if self.display_mode == 'pivot':
+            context.update(self._get_pivot_view_context())
+        else:
+            if self.pivot_measure:
+                context['pivot_measures'] = [g.strip() for g in self.pivot_measure.split(',')]
+            if self.pivot_row_groupby:
+                context['pivot_row_groupby'] = [g.strip() for g in self.pivot_row_groupby.split(',')]
+            if self.pivot_col_groupby:
+                context['pivot_column_groupby'] = [g.strip() for g in self.pivot_col_groupby.split(',')]
         return context
+
+    def _get_pivot_view_context(self):
+        """Contexte de la vue tableau croisé d'Odoo (tuile et plein écran) : mesures, regroupements,
+        et réglages lus par le patch de la vue (is_tdb_pivot : tri, Top N, totaux, ligne des mesures).
+        Listes vides gardées : la vue n'utilise alors pas les regroupements de sa vue par défaut."""
+        self.ensure_one()
+
+        def split(value):
+            return [v.strip() for v in (value or '').split(',') if v.strip()]
+
+        return {
+            'pivot_measures': split(self.pivot_measure) or ['__count'],
+            'pivot_row_groupby': split(self.pivot_row_groupby),
+            'pivot_column_groupby': split(self.pivot_col_groupby),
+            'is_tdb_pivot': {
+                'sort_by': self.pivot_sort_by or 'row',
+                'sort_order': self.pivot_sort_order or 'asc',
+                'limit': self.limit or 0,
+                'hide_row_totals': not self.pivot_show_row_totals,
+                'hide_col_totals': not self.pivot_show_col_totals,
+                'hide_measures': not self.show_data_title,
+            },
+        }
 
     def _get_fullscreen_views(self):
         """Vues et mode de la vue plein écran selon le mode d'affichage de la ligne"""
