@@ -95,6 +95,12 @@ class IsTableauDeBord(models.Model):
     image = fields.Binary('Image', attachment=True)
     image_only = fields.Boolean('Afficher uniquement l\'image dans la vignette', default=False)
 
+    def unlink(self):
+        """Lignes supprimées avant les filtres : sinon la suppression en cascade des filtres est
+        refusée par leurs liaisons aux lignes (filtre obligatoire, donc suppression restreinte)"""
+        self.line_ids.unlink()
+        return super().unlink()
+
     def action_view_dashboard(self):
         """Action pour afficher le tableau de bord"""
         self.ensure_one()

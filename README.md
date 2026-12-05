@@ -319,6 +319,10 @@ Les domaines et contextes des recherches enregistrées sont respectés :
 
 ## 📝 Notes de version
 
+### Version 0.11 (18.0.2.0.11)
+- **Correction** : suppression d'un tableau de bord dont les filtres sont reliés à des lignes, refusée jusqu'ici ; lignes supprimées avant les filtres
+- Suppression d'un filtre encore utilisé par une ligne : toujours refusée
+
 ### Version 0.10 (18.0.2.0.10)
 - **Import JSON** (repris de `is_tableau_de_bord16` 16.0.0.7.0) : menu « Importer un tableau de bord (JSON) » pour les gestionnaires (fichier ou texte collé), création d'un nouveau tableau sans favori
 - Contrôle avant création (modèles, champs, filtres, valeurs inconnus : import arrêté) ; clés propres à une autre version ignorées et listées
