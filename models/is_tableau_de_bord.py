@@ -586,8 +586,10 @@ class IsTableauDeBordLine(models.Model):
             if action.exists() and action.domain:
                 domains.append(action.domain)
         domains.append(filter_obj.domain or '[]')
-        model = self.env.get(filter_obj.model_id)
-        if context and context.get('active_test') is False and model is not None and 'active' in model._fields:
+        # Champ active lu dans ir.model.fields : pendant la migration, le modèle du favori
+        # (ex. crm.lead) n'est pas encore chargé dans le registre
+        if context and context.get('active_test') is False \
+                and self.env['ir.model.fields']._get(filter_obj.model_id, 'active'):
             domains.append("[('active', 'in', [True, False])]")
         domain = combine_domains_text(*domains)
         if domain is None:
