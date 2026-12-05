@@ -88,6 +88,11 @@
     margin: 0 !important;
 }
 
+/* Tableau étiré sur toute la largeur de la tuile ; s'il est plus large, la tuile défile */
+.o_pivot_dashboard_tile .o_pivot table {
+    min-width: 100%;
+}
+
 /* Masque les bandeaux statistiques que certains modules ajoutent au-dessus des vraies
    vues Kanban via un js_class dédié (le SearchPanel standard est déjà masqué côté JS
    via display.searchPanel). Ajouter ici la classe de chaque nouveau bandeau rencontré. */
