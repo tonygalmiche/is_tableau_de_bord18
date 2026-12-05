@@ -386,17 +386,7 @@ export class DashboardFormController extends FormController {
         
         for (const lineRecord of record.data.line_ids.records) {
             const line = lineRecord.data;
-            // filter_id peut être un many2one sous forme [id, display] ou un objet {resId}
-            let filterId = null;
-            if (Array.isArray(line.filter_id)) {
-                filterId = line.filter_id[0];
-            } else if (line.filter_id && typeof line.filter_id === 'object') {
-                // Odoo 18 peut exposer m2o comme {id, display_name} ou {resId}
-                filterId = line.filter_id.id || line.filter_id.resId || null;
-            } else if (typeof line.filter_id === 'number') {
-                filterId = line.filter_id;
-            }
-            
+
             // Récupérer l'ID serveur de la ligne
             const serverLineId = lineRecord.resId || line.id || (line._values && line._values.id) || lineRecord.id;
             
@@ -409,9 +399,6 @@ export class DashboardFormController extends FormController {
                 editButtons = `
                     <a href="#" class="btn btn-sm btn-outline-info edit-line-link" data-line-id="${serverLineId}" title="Modifier la ligne du tableau de bord">
                         <i class="fa fa-pencil"></i>
-                    </a>
-                    <a href="#" class="btn btn-sm btn-outline-secondary edit-filter-link" data-line-id="${serverLineId}" title="Modifier le filtre">
-                        <i class="fa fa-search"></i>
                     </a>
                 `;
             }
@@ -459,7 +446,6 @@ export class DashboardFormController extends FormController {
         // Boutons d'édition uniquement pour les gestionnaires
         if (this.isManager) {
             this.attachEditLineLinks();
-            this.attachEditFilterLinks();
         }
     }, 100);
     }
@@ -477,23 +463,6 @@ export class DashboardFormController extends FormController {
                 }
                 
                 await this.openFilterFullScreen(lineId);
-            });
-        });
-    }
-
-    attachEditFilterLinks() {
-        const links = document.querySelectorAll('.edit-filter-link');
-        
-        links.forEach(link => {
-            link.addEventListener('click', async (e) => {
-                e.preventDefault();
-                const lineId = parseInt(link.dataset.lineId);
-                
-                if (!lineId) {
-                    return;
-                }
-                
-                await this.editFilter(lineId);
             });
         });
     }
@@ -542,26 +511,6 @@ export class DashboardFormController extends FormController {
         }
     }
 
-    async editFilter(lineId) {
-        try {
-            // Appeler la méthode Python action_edit_filter sur le modèle is.tableau.de.bord.line
-            const result = await rpc("/web/dataset/call_kw/is.tableau.de.bord.line/action_edit_filter", {
-                model: 'is.tableau.de.bord.line',
-                method: 'action_edit_filter',
-                args: [[lineId]],
-                kwargs: {}
-            });
-            
-            if (result && result.type) {
-                // Exécuter l'action retournée par Python
-                await this.actionService.doAction(result);
-            }
-            
-        } catch (error) {
-            console.error("[TDB] Erreur lors de l'édition du filtre:", error);
-        }
-    }
-
     async editLine(lineId) {
         try {
             // Ouvrir le formulaire de la ligne en plein écran avec la vue dédiée
@@ -589,55 +538,40 @@ export class DashboardFormController extends FormController {
 
     for (const lineRecord of record.data.line_ids.records) {
             const line = lineRecord.data;
-            let filterId = null;
-            if (Array.isArray(line.filter_id)) {
-                filterId = line.filter_id[0];
-            } else if (line.filter_id && typeof line.filter_id === 'object') {
-                filterId = line.filter_id.id || line.filter_id.resId || null;
-            } else if (typeof line.filter_id === 'number') {
-                filterId = line.filter_id;
-            }
-            if (filterId) {
-        // Utiliser l'id serveur de la ligne si disponible pour le backend (overrides)
-        const serverLineId = lineRecord.resId || line.id || (line._values && line._values.id) || lineRecord.id;
-                const overrides = {
-                    display_mode: line.display_mode,
-                    graph_chart_type: line.graph_chart_type,
-                    graph_aggregator: line.graph_aggregator,
-                    graph_show_legend: line.graph_show_legend,
-                    show_data_title: line.show_data_title,
-                    show_record_count: line.show_record_count,
-                    // Pour les graphiques, envoyer aussi graph_measure et graph_groupbys
-                    graph_measure: line.graph_measure,
-                    graph_groupbys: line.graph_groupbys,
-                    // Pour les pivots
-                    pivot_row_groupby: line.pivot_row_groupby,
-                    pivot_column_groupby: line.pivot_col_groupby,
-                    pivot_measures: line.pivot_measure,
-                    pivot_sort_by: line.pivot_sort_by,
-                    pivot_sort_order: line.pivot_sort_order,
-                    // Pour les listes groupées
-                    list_groupby: line.list_groupby,
-                };
-                await this.loadFilterData(lineRecord.id, filterId, serverLineId, overrides);
-            } else {
-                this.renderError(lineRecord.id, "Aucun filtre sélectionné");
-            }
+            // Utiliser l'id serveur de la ligne si disponible pour le backend (overrides)
+            const serverLineId = lineRecord.resId || line.id || (line._values && line._values.id) || lineRecord.id;
+            const overrides = {
+                display_mode: line.display_mode,
+                graph_chart_type: line.graph_chart_type,
+                graph_aggregator: line.graph_aggregator,
+                graph_show_legend: line.graph_show_legend,
+                show_data_title: line.show_data_title,
+                show_record_count: line.show_record_count,
+                // Pour les graphiques, envoyer aussi graph_measure et graph_groupbys
+                graph_measure: line.graph_measure,
+                graph_groupbys: line.graph_groupbys,
+                // Pour les pivots
+                pivot_row_groupby: line.pivot_row_groupby,
+                pivot_column_groupby: line.pivot_col_groupby,
+                pivot_measures: line.pivot_measure,
+                pivot_sort_by: line.pivot_sort_by,
+                pivot_sort_order: line.pivot_sort_order,
+                // Pour les listes groupées
+                list_groupby: line.list_groupby,
+            };
+            await this.loadLineData(lineRecord.id, serverLineId, overrides);
         }
     }
 
-    async loadFilterData(lineId, filterId, backendLineId, overrides) {
+    async loadLineData(lineId, backendLineId, overrides) {
         try {
             const lid = backendLineId || lineId;
-            const dashboardId = this.model?.root?.resId;
-            
+
             // Collecter les valeurs des filtres
             const filtersValues = this.getFiltersValues();
-            
-            const data = await rpc("/tableau_de_bord/get_filter_data/" + filterId, { 
-                line_id: lid, 
-                overrides, 
-                dashboard_id: dashboardId,
+
+            const data = await rpc("/tableau_de_bord/get_line_data/" + lid, {
+                overrides,
                 filters_values: filtersValues
             });
             this.renderFilterData(lineId, data);
@@ -1163,9 +1097,9 @@ registry.category("views").add("form", {
             }
         }
         
-        async loadFilterData(lineId, filterId, backendLineId, overrides) {
+        async loadLineData(lineId, backendLineId, overrides) {
             if (this.isDashboard()) {
-                return DashboardFormController.prototype.loadFilterData.call(this, lineId, filterId, backendLineId, overrides);
+                return DashboardFormController.prototype.loadLineData.call(this, lineId, backendLineId, overrides);
             }
         }
         
@@ -1223,12 +1157,6 @@ registry.category("views").add("form", {
             }
         }
         
-        attachEditFilterLinks() {
-            if (this.isDashboard()) {
-                return DashboardFormController.prototype.attachEditFilterLinks.call(this);
-            }
-        }
-        
         attachEditLineLinks() {
             if (this.isDashboard()) {
                 return DashboardFormController.prototype.attachEditLineLinks.call(this);
@@ -1238,12 +1166,6 @@ registry.category("views").add("form", {
         async openFilterFullScreen(lineId) {
             if (this.isDashboard()) {
                 return DashboardFormController.prototype.openFilterFullScreen.call(this, lineId);
-            }
-        }
-        
-        async editFilter(lineId) {
-            if (this.isDashboard()) {
-                return DashboardFormController.prototype.editFilter.call(this, lineId);
             }
         }
         

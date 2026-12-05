@@ -1,15 +1,11 @@
 # -*- coding: utf-8 -*-
 
 import json
-import ast
 import logging
 import re
-from datetime import datetime, timedelta, date
-from dateutil.relativedelta import relativedelta
+from datetime import datetime, timedelta
 from odoo import http
 from odoo.http import request
-from odoo.tools.safe_eval import safe_eval, datetime as safe_datetime, time as safe_time
-from odoo.osv import expression
 from lxml import etree
 
 
@@ -32,43 +28,23 @@ def clean_for_json(obj):
 
 class TableauDeBordController(http.Controller):
 
-    def _get_filter_eval_context(self):
-        """Contexte d'évaluation pour les domaines dynamiques (context_today(), relativedelta, ...)"""
-        return {
-            'datetime': safe_datetime,
-            'context_today': lambda: date.today(),
-            'current_date': date.today().strftime('%Y-%m-%d'),
-            'time': safe_time,
-            'relativedelta': relativedelta,
-            'timedelta': timedelta,
-            'uid': request.env.uid,
-            'user': request.env.user,
-        }
-
-    def _get_filter_domain(self, filter_obj):
-        """Calcule le domaine effectif d'un ir.filters en tenant compte à la fois de son
-        propre domaine ET du domaine de l'action fenêtre à laquelle il est rattaché
-        (ir.filters.action_id), car ce dernier n'est pas repris automatiquement dans
-        le domaine du filtre enregistré."""
-        eval_context = self._get_filter_eval_context()
-        domain = []
-        if filter_obj.domain:
-            try:
-                domain = safe_eval(filter_obj.domain, eval_context)
-            except Exception:
-                domain = []
-
-        action_domain = []
-        if filter_obj.action_id:
-            action = request.env['ir.actions.act_window'].sudo().browse(filter_obj.action_id.id)
-            if action.exists() and action.domain:
-                try:
-                    action_domain = safe_eval(action.domain, eval_context)
-                except Exception:
-                    action_domain = []
-
-        if action_domain:
-            domain = expression.AND([action_domain, domain])
+    def _apply_dashboard_filters(self, line, domain, filters_values):
+        """Ajoute au domaine les filtres de l'entête du tableau de bord reliés à la ligne"""
+        if not filters_values or not line.line_filter_ids:
+            return domain
+        for line_filter in line.line_filter_ids:
+            filter_def_id = line_filter.filter_def_id.id
+            filter_value = next(
+                (val for key, val in filters_values.items() if int(key) == filter_def_id),
+                None
+            )
+            if filter_value:
+                field_name = line_filter.field_id.name
+                field_type = line_filter.field_id.ttype
+                filter_type = line_filter.filter_def_id.filter_type
+                parsed = self._parse_filter_value(field_name, field_type, filter_value, filter_type)
+                if parsed:
+                    domain.extend(parsed)
         return domain
 
     def _parse_filter_value(self, field_name, field_type, filter_value, filter_type='text'):
@@ -341,82 +317,12 @@ class TableauDeBordController(http.Controller):
         Applique les filtres dynamiques de l'entête du tableau de bord si fournis.
         """
         line = request.env['is.tableau.de.bord.line'].browse(int(line_id))
-        if not line.exists() or not line.filter_id:
+        if not line.exists():
             return {}
-
-        filter_obj = line.filter_id
-
-        # Préparer le contexte depuis le filtre enregistré
-        context = {}
-        if filter_obj.context:
-            try:
-                context_str = filter_obj.context.replace('null', 'None').replace('true', 'True').replace('false', 'False')
-                context = ast.literal_eval(context_str)
-            except Exception:
-                context = {}
-
-        # Surcharger avec les paramètres de la ligne
-        if line.graph_measure:
-            context['graph_measure'] = line.graph_measure
-        if line.graph_groupbys:
-            context['graph_groupbys'] = [g.strip() for g in line.graph_groupbys.split(',')]
-        if line.graph_chart_type:
-            context['graph_mode'] = line.graph_chart_type
-        if line.graph_aggregator:
-            context['graph_aggregator'] = line.graph_aggregator
-        if line.pivot_measure:
-            context['pivot_measures'] = [line.pivot_measure]
-        if line.pivot_row_groupby:
-            context['pivot_row_groupby'] = [g.strip() for g in line.pivot_row_groupby.split(',')]
-        if line.pivot_col_groupby:
-            context['pivot_column_groupby'] = [g.strip() for g in line.pivot_col_groupby.split(',')]
-
-        # Construire le domaine de base (filtre + domaine de l'action liée)
-        domain = self._get_filter_domain(filter_obj)
-
+        action = line.action_open_filter()
         # Appliquer les filtres dynamiques de l'entête du tableau de bord
-        if filters_values and line.line_filter_ids:
-            for line_filter in line.line_filter_ids:
-                filter_def_id = line_filter.filter_def_id.id
-                filter_value = next(
-                    (val for key, val in filters_values.items() if int(key) == filter_def_id),
-                    None
-                )
-                if filter_value:
-                    field_name = line_filter.field_id.name
-                    field_type = line_filter.field_id.ttype
-                    filter_type = line_filter.filter_def_id.filter_type
-                    parsed = self._parse_filter_value(field_name, field_type, filter_value, filter_type)
-                    if parsed:
-                        domain.extend(parsed)
-
-        # Déterminer les vues selon display_mode
-        if line.display_mode == 'list':
-            views = [[False, 'list'], [False, 'form']]
-            view_mode = 'list,form'
-        elif line.display_mode == 'graph':
-            views = [[False, 'graph'], [False, 'list'], [False, 'form']]
-            view_mode = 'graph,list,form'
-        elif line.display_mode == 'pivot':
-            views = [[False, 'pivot'], [False, 'list'], [False, 'form']]
-            view_mode = 'pivot,list,form'
-        elif line.display_mode == 'kanban':
-            views = [[False, 'kanban'], [False, 'list'], [False, 'form']]
-            view_mode = 'kanban,list,form'
-        else:
-            views = [[False, 'list'], [False, 'graph'], [False, 'pivot'], [False, 'form']]
-            view_mode = 'list,graph,pivot,form'
-
-        return {
-            'type': 'ir.actions.act_window',
-            'name': filter_obj.name,
-            'res_model': filter_obj.model_id,
-            'views': views,
-            'view_mode': view_mode,
-            'domain': domain,
-            'context': context,
-            'target': 'current',
-        }
+        action['domain'] = self._apply_dashboard_filters(line, action['domain'], filters_values)
+        return action
 
     @http.route('/tableau_de_bord/get_saved_filter/<int:dashboard_id>', type='json', auth='user')
     def get_saved_filter(self, dashboard_id):
@@ -424,82 +330,34 @@ class TableauDeBordController(http.Controller):
         filters_dict = request.env['is.tableau.de.bord.mem.filter'].get_filters(dashboard_id)
         return {'filters': filters_dict}
 
-    @http.route('/tableau_de_bord/get_filter_data/<int:filter_id>', type='json', auth='user')
-    def get_filter_data(self, filter_id, line_id=None, **kwargs):
-        """Récupère les données d'un filtre pour l'afficher dans le tableau de bord"""
+    @http.route('/tableau_de_bord/get_line_data/<int:line_id>', type='json', auth='user')
+    def get_line_data(self, line_id, **kwargs):
+        """Récupère les données d'une ligne (modèle, domaine et réglages de la ligne) pour l'afficher dans le tableau de bord"""
         try:
-            # line_id/overrides peuvent arriver uniquement dans kwargs selon le client JS
-            if not line_id:
-                line_id = kwargs.get('line_id')
             overrides = kwargs.get('overrides') or {}
-            dashboard_id = kwargs.get('dashboard_id')
             filters_values = kwargs.get('filters_values') or {}
-            
-            filter_obj = request.env['ir.filters'].browse(filter_id)
-            if not filter_obj.exists():
-                return {'error': 'Filtre non trouvé'}
 
-            model = request.env[filter_obj.model_id]
+            line = request.env['is.tableau.de.bord.line'].browse(line_id)
+            if not line.exists():
+                return {'error': 'Ligne non trouvée'}
 
-            # Récupérer le domaine du filtre (+ domaine de l'action liée, non repris
-            # automatiquement dans le domaine du ir.filters)
-            domain = self._get_filter_domain(filter_obj)
+            model = request.env[line.model_id.model]
 
-            # Appliquer les filtres dynamiques si définis
-            if filters_values and line_id:
-                try:
-                    line = request.env['is.tableau.de.bord.line'].browse(int(line_id))
-                    if line and line.exists() and line.line_filter_ids:
-                        for line_filter in line.line_filter_ids:
-                            filter_def_id = line_filter.filter_def_id.id
-                            # Convertir les clés du dictionnaire en int pour la comparaison
-                            filter_value = None
-                            for key, val in filters_values.items():
-                                if int(key) == filter_def_id:
-                                    filter_value = val
-                                    break
-                            
-                            if filter_value:
-                                field_name = line_filter.field_id.name
-                                field_type = line_filter.field_id.ttype
-                                filter_type = line_filter.filter_def_id.filter_type
-                                
-                                # Utiliser le parser avancé
-                                parsed_domain = self._parse_filter_value(field_name, field_type, filter_value, filter_type)
-                                if parsed_domain:
-                                    domain.extend(parsed_domain)
-                except Exception:
-                    import traceback
-                    traceback.print_exc()
+            # Domaine de la ligne, puis filtres de l'entête du tableau de bord
+            domain = self._apply_dashboard_filters(line, line._get_domain(), filters_values)
 
-            # Récupérer le contexte du filtre
-            context = {}
-            if filter_obj.context:
-                try:
-                    # Remplacer null par None pour que ast.literal_eval fonctionne
-                    context_str = filter_obj.context.replace('null', 'None').replace('true', 'True').replace('false', 'False')
-                    context = ast.literal_eval(context_str)
-                except Exception as e:
-                    context = {}
-
-            # Fusionner avec le contexte actuel
+            # Contexte : celui de la requête complété par les réglages de la ligne
             ctx = dict(request.env.context)
-            # Conserver les informations importantes du contexte du filtre AVANT d'ajouter celles de la ligne
-            if context:
-                ctx.update(context)
-            
             # Ajouter le line_id au contexte pour qu'il soit accessible dans _get_list_data
-            if line_id:
-                ctx['line_id'] = line_id
+            ctx['line_id'] = line_id
+            # Regroupement des colonnes du Kanban (repris du favori dans list_groupby)
+            if line.display_mode == 'kanban' and line.list_groupby:
+                ctx['group_by'] = [g.strip() for g in line.list_groupby.split(',') if g.strip()]
 
-            # Récupérer la ligne pour accéder à ses paramètres (notamment limit)
-            line = None
-            # Appliquer overrides éventuels de la ligne (sur ctx)
-            # Ces overrides peuvent SURCHARGER le contexte du filtre si définis dans la ligne
+            # Appliquer les réglages de la ligne (sur ctx)
             if line_id:
                 try:
-                    line = request.env['is.tableau.de.bord.line'].browse(int(line_id))
-                    if line and line.exists():
+                    if line:
                         if line.display_mode and line.display_mode != 'auto':
                             ctx['search_default_view_type'] = line.display_mode
                         # Seulement surcharger si la ligne a des valeurs définies
@@ -558,15 +416,16 @@ class TableauDeBordController(http.Controller):
 
             model = model.with_context(ctx)
             if view_type == 'graph':
-                return self._get_graph_data(model, filter_obj, domain, ctx, line)
+                return self._get_graph_data(model, domain, ctx, line)
             elif view_type == 'pivot':
-                return self._get_pivot_data(model, filter_obj, domain, ctx, line)
+                return self._get_pivot_data(model, domain, ctx, line)
             elif view_type == 'kanban':
-                return self._get_kanban_data(model, filter_obj, domain, ctx, line)
+                return self._get_kanban_data(model, domain, ctx, line)
             else:
-                return self._get_list_data(model, filter_obj, domain, ctx, line)
+                return self._get_list_data(model, domain, ctx, line)
 
         except Exception:
+            _logger.exception("Erreur au chargement de la ligne %s du tableau de bord", line_id)
             return {'error': 'Une erreur s\'est produite'}
 
     def _get_view_type_from_context(self, context):
@@ -617,7 +476,7 @@ class TableauDeBordController(http.Controller):
                     })
         return order_by
 
-    def _get_kanban_data(self, model, filter_obj, domain, context, line=None):
+    def _get_kanban_data(self, model, domain, context, line=None):
         """Prépare les données nécessaires pour monter la vraie vue Kanban Odoo
         du modèle cible côté client (mêmes cartes/templates que la vue kanban standard).
         """
@@ -642,7 +501,7 @@ class TableauDeBordController(http.Controller):
 
         return {
             'type': 'kanban',
-            'model': filter_obj.model_id,
+            'model': model._name,
             'domain': clean_for_json(domain),
             'context': clean_for_json(kanban_context),
             'ungroup': ungroup,
@@ -650,7 +509,7 @@ class TableauDeBordController(http.Controller):
             'limit': limit,
         }
 
-    def _get_list_data(self, model, filter_obj, domain, context, line=None):
+    def _get_list_data(self, model, domain, context, line=None):
         """Génère les données pour une vue liste
         
         Si un regroupement (list_groupby) est défini, affiche une ligne par groupe
@@ -744,7 +603,7 @@ class TableauDeBordController(http.Controller):
         # Si regroupement défini, utiliser read_group au lieu de search/read
         if list_groupby:
             return self._get_grouped_list_data(
-                model, filter_obj, domain, context, line,
+                model, domain, context, line,
                 list_groupby, fields_to_display, field_labels, fields_def,
                 order_string, limit, show_record_count
             )
@@ -802,7 +661,7 @@ class TableauDeBordController(http.Controller):
             'type': 'list',
             'data': data,
             'fields': fields_meta,
-            'model': filter_obj.model_id,
+            'model': model._name,
         }
         
         # Ajouter le compteur seulement si show_record_count est True
@@ -814,7 +673,7 @@ class TableauDeBordController(http.Controller):
         
         return result
     
-    def _get_grouped_list_data(self, model, filter_obj, domain, context, line,
+    def _get_grouped_list_data(self, model, domain, context, line,
                                 list_groupby, fields_to_display, field_labels, fields_def,
                                 order_string, limit, show_record_count):
         """Génère les données groupées pour une vue liste avec regroupement hiérarchique
@@ -1147,7 +1006,7 @@ class TableauDeBordController(http.Controller):
             'type': 'list',
             'data': data,
             'fields': fields_meta,
-            'model': filter_obj.model_id,
+            'model': model._name,
             'is_grouped': True,
             'groupby': list_groupby,
         }
@@ -1161,7 +1020,7 @@ class TableauDeBordController(http.Controller):
         
         return result
 
-    def _get_graph_data(self, model, filter_obj, domain, context, line=None):
+    def _get_graph_data(self, model, domain, context, line=None):
         """Génère les données pour un graphique simple"""
         # Déterminer la limite et le tri (depuis line ou contexte)
         limit = None
@@ -1548,7 +1407,7 @@ class TableauDeBordController(http.Controller):
         
         return rows
 
-    def _get_pivot_data(self, model, filter_obj, domain, context, line=None):
+    def _get_pivot_data(self, model, domain, context, line=None):
         """Génère les données pour un tableau croisé; support 1D (lignes) et 2D (lignes x colonnes).
         Utilise les informations du contexte du filtre pour respecter les paramètres de la vue pivot standard."""
         

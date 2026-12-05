@@ -1,11 +1,83 @@
 # -*- coding: utf-8 -*-
 
+import ast
+import logging
 import random
 from datetime import date, timedelta
 from dateutil.relativedelta import relativedelta
 from odoo import models, fields, api
-from odoo.osv import expression
-from odoo.tools.safe_eval import safe_eval
+from odoo.tools.safe_eval import safe_eval, datetime as safe_datetime, time as safe_time
+
+_logger = logging.getLogger(__name__)
+
+DOMAIN_OPERATORS_ARITY = {'!': 1, '&': 2, '|': 2}
+
+
+def _parse_domain_ast(domain_str):
+    """Éléments (noeuds ast) d'un domaine écrit en texte, sans l'évaluer : les expressions
+    (context_today(), uid, time.strftime(...)…) sont gardées telles quelles.
+    Retourne None si le texte n'est pas une liste lisible."""
+    if not domain_str or not domain_str.strip():
+        return []
+    try:
+        node = ast.parse(domain_str.strip(), mode='eval').body
+    except SyntaxError:
+        return None
+    if not isinstance(node, (ast.List, ast.Tuple)):
+        return None
+    return list(node.elts)
+
+
+def _is_domain_operator(node):
+    return isinstance(node, ast.Constant) and node.value in DOMAIN_OPERATORS_ARITY
+
+
+def _normalize_domain_ast(elts):
+    """Même principe que expression.normalize_domain, sur des noeuds ast : ajoute les '&' implicites"""
+    result = []
+    expected = 1
+    for elt in elts:
+        if expected == 0:
+            result[0:0] = [ast.Constant('&')]
+            expected = 1
+        if _is_domain_operator(elt):
+            expected += DOMAIN_OPERATORS_ARITY[elt.value] - 1
+        else:
+            expected -= 1
+        result.append(elt)
+    return result
+
+
+def combine_domains_text(*domain_strs):
+    """ET de plusieurs domaines écrits en texte, résultat en texte, expressions gardées.
+    Retourne None si l'un des domaines n'est pas lisible."""
+    parts = []
+    for domain_str in domain_strs:
+        elts = _parse_domain_ast(domain_str)
+        if elts is None:
+            return None
+        if elts:
+            parts.append(_normalize_domain_ast(elts))
+    if not parts:
+        return '[]'
+    combined = [ast.Constant('&')] * (len(parts) - 1)
+    for part in parts:
+        combined.extend(part)
+    return ast.unparse(ast.List(elts=combined, ctx=ast.Load()))
+
+
+def get_domain_eval_context(env):
+    """Contexte d'évaluation des domaines (mêmes noms que les favoris et les actions d'Odoo)"""
+    return {
+        'datetime': safe_datetime,
+        'time': safe_time,
+        'context_today': lambda: date.today(),
+        'current_date': date.today().strftime('%Y-%m-%d'),
+        'relativedelta': relativedelta,
+        'timedelta': timedelta,
+        'uid': env.uid,
+        'user': env.user,
+    }
 
 
 class IsTableauDeBord(models.Model):
@@ -138,11 +210,12 @@ class IsTableauDeBordLine(models.Model):
     name = fields.Char('Nom', required=True)
     sequence = fields.Integer('Séquence', default=10)
     
-    # Sélection du modèle et de la recherche enregistrée
-    model_id = fields.Many2one('ir.model', string='Modèle', help='Sélectionnez le modèle pour filtrer les recherches enregistrées')
+    # Sélection des données : modèle et domaine stockés sur la ligne, favori facultatif (pré-remplissage)
+    model_id = fields.Many2one('ir.model', string='Modèle', required=True, ondelete='cascade', help='Modèle des données affichées')
     model_name = fields.Char(related='model_id.model', string='Nom technique du modèle', store=False)
-    user_id = fields.Many2one('res.users', string='Utilisateur', default=lambda self: self.env.user, help='Filtrer les recherches par utilisateur (laisser vide pour voir toutes les recherches)')
-    filter_id = fields.Many2one('ir.filters', string='Recherche enregistrée')
+    domain = fields.Char('Domaine', default='[]', help='Domaine des données affichées (pré-rempli par le favori)')
+    user_id = fields.Many2one('res.users', string='Utilisateur', default=lambda self: self.env.user, help='Filtrer les favoris par utilisateur (laisser vide pour voir tous les favoris)')
+    filter_id = fields.Many2one('ir.filters', string='Favori (pré-remplissage)', ondelete='set null', help='Favori qui a servi à pré-remplir la ligne (pour info, sans lien ensuite)')
     line_filter_ids = fields.One2many('is.tableau.de.bord.line.filter', 'line_id', copy=True, string='Filtres de la ligne')
     
     # Configuration de l'affichage
@@ -264,26 +337,21 @@ class IsTableauDeBordLine(models.Model):
              "En mode Kanban : tri uniquement (la colonne 'Visible' n'a pas d'effet), "
              "selon l'ordre de tri explicite ou, à défaut, l'ordre des lignes.",
     )
-    model_ids         = fields.Many2many('ir.model', compute='_compute_model_ids', store=False, compute_sudo=True)
+    model_ids         = fields.Many2many('ir.model', compute='_compute_model_ids', store=False)
 
 
     @api.depends('tableau_id')
+    @api.depends_context('uid')
     def _compute_model_ids(self):
-        """Calcule la liste des IDs des modèles ayant au moins un filtre utilisateur"""
-        # Filtrer uniquement les filtres des utilisateurs (exclure les filtres système)
-        filters = self.env['ir.filters'].search([('user_id', '!=', False)])
-        
-        # Extraire les noms de modèles uniques
-        model_names = list(set(filters.mapped('model_id')))
-        
-        if model_names:
-            # Récupérer les IDs des ir.model correspondants
-            models = self.env['ir.model'].search([('model', 'in', model_names)])
-            model_ids = models.ids
-        else:
-            model_ids = []
-        
-        # Appliquer la même liste à tous les enregistrements
+        """Modèles proposés : ceux des menus visibles par l'utilisateur et ceux de ses favoris"""
+        menus = self.env['ir.ui.menu'].browse(self.env['ir.ui.menu']._visible_menu_ids())
+        model_names = {
+            menu.action.res_model for menu in menus
+            if menu.action and menu.action._name == 'ir.actions.act_window' and menu.action.res_model
+        }
+        filters = self.env['ir.filters'].search([('user_id', '=', self.env.uid)])
+        model_names |= set(filters.mapped('model_id'))
+        model_ids = self.env['ir.model'].search([('model', 'in', list(model_names)), ('transient', '=', False)]).ids
         for record in self:
             record.model_ids = [(6, 0, model_ids)]
 
@@ -300,12 +368,19 @@ class IsTableauDeBordLine(models.Model):
             record.filter_domain = str(domain)
 
 
-    @api.onchange('model_id', 'user_id')
-    def _onchange_model_user(self):
-        """Réinitialiser le filtre si le modèle ou l'utilisateur change"""
+    @api.onchange('model_id')
+    def _onchange_model_id(self):
+        """Nouveau modèle : nom par défaut, favori retiré s'il n'est pas de ce modèle,
+        domaine vidé et champs vidés s'ils n'appartiennent plus au modèle"""
 
-        if self.model_id:
-            self.name = self.model_id.name
+        if self.filter_id and self.filter_id.model_id != self.model_id.model:
+            self.filter_id = False
+        if not self.filter_id:
+            if self.model_id:
+                self.name = self.model_id.name
+            self.domain = '[]'
+            if self.display_mode == 'list':
+                self._load_list_fields()
 
         # Réinitialiser les regroupements et la mesure si leur champ n'appartient plus au modèle sélectionné
         if self.groupby_field_1_id and self.groupby_field_1_id.model_id != self.model_id:
@@ -319,125 +394,25 @@ class IsTableauDeBordLine(models.Model):
         if any(f.model_id != self.model_id for f in self.denominator_field_ids):
             self.denominator_field_ids = [(5, 0, 0)]
 
-        if self.filter_id:
-            # Vérifier si le filtre actuel est compatible
-            domain_valid = True
-            if self.model_id and self.filter_id.model_id != self.model_id.model:
-                domain_valid = False
-            if self.user_id and self.filter_id.user_id and self.filter_id.user_id.id != self.user_id.id:
-                domain_valid = False
-            if not domain_valid:
-                self.filter_id = False
-                # Vider la liste des champs si on réinitialise le filtre
-                if self.display_mode == 'list':
-                    self.field_ids = [(5, 0, 0)]
+    @api.onchange('user_id')
+    def _onchange_user_id(self):
+        """Retirer le favori s'il n'est pas de l'utilisateur choisi"""
+        if self.filter_id and self.user_id and self.filter_id.user_id and self.filter_id.user_id != self.user_id:
+            self.filter_id = False
 
     @api.onchange('filter_id')
     def _onchange_filter_id(self):
-        """Remplir automatiquement le nom, le modèle et l'utilisateur avec ceux du filtre"""
+        """Choix d'un favori : copie de son nom, modèle, domaine et réglages dans la ligne (sans lien ensuite)"""
         if not self.filter_id:
-            # Si on désélectionne le filtre, vider la liste des champs
-            if self.display_mode == 'list':
-                self.field_ids = [(5, 0, 0)]
             return
-            
         self.name = self.filter_id.name
-
-        # Mettre à jour le modèle si pas encore défini
-        if not self.model_id:
+        if not self.model_id or self.model_id.model != self.filter_id.model_id:
             self.model_id = self.env['ir.model'].search([('model', '=', self.filter_id.model_id)], limit=1)
-        # Mettre à jour l'utilisateur si pas encore défini
         if not self.user_id and self.filter_id.user_id:
             self.user_id = self.filter_id.user_id
-        
-        # Récupérer le display_mode depuis le filtre si renseigné
-        # (uniquement si compatible avec les modes gérés par le tableau de bord :
-        # is_view_type propose aussi form/calendar/activity/gantt/map qui n'existent pas sur display_mode)
-        allowed_display_modes = dict(self._fields['display_mode'].selection)
-        if self.filter_id.is_view_type in allowed_display_modes:
-            self.display_mode = self.filter_id.is_view_type
-        
-        # Extraire les informations du contexte
-        if self.filter_id.context:
-            try:
-                import ast
-                # Remplacer les valeurs JavaScript par des valeurs Python
-                context_str = self.filter_id.context.replace('false', 'False').replace('true', 'True').replace('null', 'None')
-                context = ast.literal_eval(context_str) if isinstance(context_str, str) else self.filter_id.context
-                
-                if not isinstance(context, dict):
-                    return
-                
-                # Extraire les paramètres pivot (indépendamment du display_mode)
-                # Récupérer pivot_measures
-                if 'pivot_measures' in context:
-                    measures = context['pivot_measures']
-                    if isinstance(measures, list) and measures:
-                        self.pivot_measure = measures[0]
-                    elif measures:  # Si c'est une chaîne non vide
-                        self.pivot_measure = str(measures)
-                
-                # Récupérer pivot_row_groupby
-                if 'pivot_row_groupby' in context:
-                    row_groupby = context['pivot_row_groupby']
-                    if isinstance(row_groupby, list) and row_groupby:
-                        self.pivot_row_groupby = ','.join(row_groupby)
-                    elif row_groupby:  # Si c'est une chaîne non vide
-                        self.pivot_row_groupby = str(row_groupby)
-                
-                # Récupérer pivot_column_groupby
-                if 'pivot_column_groupby' in context:
-                    col_groupby = context['pivot_column_groupby']
-                    if isinstance(col_groupby, list) and col_groupby:
-                        self.pivot_col_groupby = ','.join(col_groupby)
-                    elif col_groupby:  # Si c'est une chaîne non vide
-                        self.pivot_col_groupby = str(col_groupby)
-                
-                # Extraire les paramètres graphique
-                # Récupérer graph_mode (bar, line, pie)
-                if 'graph_mode' in context:
-                    graph_mode = context['graph_mode']
-                    self.graph_chart_type = graph_mode if graph_mode in ['bar', 'line', 'pie'] else 'bar'
-                
-                # Récupérer graph_measure ou pivot_measures (pour graphiques)
-                if 'graph_measure' in context:
-                    self.graph_measure = context['graph_measure']
-                elif 'pivot_measures' in context and not self.graph_measure:
-                    measures = context['pivot_measures']
-                    if isinstance(measures, list) and measures:
-                        # Pour les graphiques, prendre la première mesure
-                        self.graph_measure = measures[0]
-                    elif measures:
-                        self.graph_measure = str(measures)
-                
-                # Récupérer graph_groupbys ou pivot_row_groupby (pour graphiques)
-                if 'graph_groupbys' in context:
-                    groupbys = context['graph_groupbys']
-                    if isinstance(groupbys, list) and groupbys:
-                        self.graph_groupbys = ','.join(groupbys)
-                    elif groupbys:
-                        self.graph_groupbys = str(groupbys)
-                elif 'pivot_row_groupby' in context and not self.graph_groupbys:
-                    row_groupby = context['pivot_row_groupby']
-                    if isinstance(row_groupby, list) and row_groupby:
-                        # Pour les graphiques, utiliser le pivot_row_groupby
-                        self.graph_groupbys = ','.join(row_groupby)
-                    elif row_groupby:
-                        self.graph_groupbys = str(row_groupby)
-                
-                # Récupérer group_by pour le mode liste
-                if 'group_by' in context:
-                    group_by = context['group_by']
-                    if isinstance(group_by, list) and group_by:
-                        self.list_groupby = ','.join(group_by)
-                    elif group_by:
-                        self.list_groupby = str(group_by)
-            
-            except Exception:
-                pass  # En cas d'erreur de parsing, on ignore
-        
-        # Charger les champs de la vue si display_mode est 'list'
-        # Recharger systématiquement les champs quand on change de filtre
+        for key, value in self._extract_filter_context_values(self.filter_id).items():
+            self[key] = value
+        # Recharger les champs de la liste depuis le favori
         if self.display_mode == 'list':
             self._load_list_fields()
 
@@ -496,13 +471,13 @@ class IsTableauDeBordLine(models.Model):
 
 
 
-        if self.display_mode == 'list' and self.filter_id:
+        if self.display_mode == 'list' and self.model_id:
             self._load_list_fields()
 
     @api.onchange('list_groupby')
     def _onchange_list_groupby(self):
         """Recharger les champs de la liste lorsque list_groupby change"""
-        if self.display_mode == 'list' and self.filter_id:
+        if self.display_mode == 'list' and self.model_id:
             self._load_list_fields()
 
     def _load_list_fields(self):
@@ -515,22 +490,22 @@ class IsTableauDeBordLine(models.Model):
         # Supprimer les champs existants
         self.field_ids = [(5, 0, 0)]
         
-        # Si pas de filtre ou de modèle, laisser la liste vide
-        if not self.filter_id or not self.model_id:
+        # Sans modèle, laisser la liste vide
+        if not self.model_id:
             return
-        
+
         # Récupérer le modèle
-        model = self.env[self.filter_id.model_id]
+        model = self.env[self.model_id.model]
         field_names = []
-        
-        # Priorité 1 : Utiliser les colonnes visibles mémorisées dans le filtre
-        if hasattr(self.filter_id, 'is_visible_columns') and self.filter_id.is_visible_columns:
+
+        # Priorité 1 : Utiliser les colonnes visibles mémorisées dans le favori
+        if self.filter_id and self.filter_id.is_visible_columns:
             field_names = [fname.strip() for fname in self.filter_id.is_visible_columns.split(',') if fname.strip()]
-        
-        # Priorité 2 : Utiliser fields_view_get si pas de colonnes mémorisées
+
+        # Priorité 2 : Utiliser la vue liste (celle du favori ou celle par défaut du modèle)
         if not field_names:
             view_id = False
-            if hasattr(self.filter_id, 'is_view_id') and self.filter_id.is_view_id:
+            if self.filter_id and self.filter_id.is_view_id:
                 view_id = self.filter_id.is_view_id.id
             
             try:
@@ -594,22 +569,47 @@ class IsTableauDeBordLine(models.Model):
             sequence += 10
 
 
-    def _extract_filter_context_values(self, filter_obj):
-        """Extrait les valeurs pivot/graph du contexte d'un filtre"""
-        if not filter_obj or not filter_obj.context:
-            return {}
-        
-        try:
-            import ast
-            # Remplacer les valeurs JavaScript par des valeurs Python
-            context_str = filter_obj.context.replace('false', 'False').replace('true', 'True').replace('null', 'None')
-            context = ast.literal_eval(context_str) if isinstance(context_str, str) else filter_obj.context
-            
-            if not isinstance(context, dict):
-                return {}
-            
-            result = {}
+    @api.model
+    def _get_filter_domain_text(self, filter_obj, context=None):
+        """Domaine d'un favori en texte, expressions gardées : domaine du favori, ET domaine de
+        l'action du favori (non repris par Odoo dans le domaine du favori), ET archivés inclus
+        si le contexte du favori a active_test à False"""
+        domains = []
+        if filter_obj.action_id:
+            action = self.env['ir.actions.act_window'].sudo().browse(filter_obj.action_id.id)
+            if action.exists() and action.domain:
+                domains.append(action.domain)
+        domains.append(filter_obj.domain or '[]')
+        model = self.env.get(filter_obj.model_id)
+        if context and context.get('active_test') is False and model is not None and 'active' in model._fields:
+            domains.append("[('active', 'in', [True, False])]")
+        domain = combine_domains_text(*domains)
+        if domain is None:
+            _logger.warning("Domaine du favori %s illisible, repris tel quel : %s", filter_obj.id, filter_obj.domain)
+            domain = filter_obj.domain or '[]'
+        return domain
 
+    def _extract_filter_context_values(self, filter_obj):
+        """Extrait du favori le domaine et les valeurs pivot/graph de son contexte"""
+        if not filter_obj:
+            return {}
+
+        context = {}
+        if filter_obj.context:
+            try:
+                # Remplacer les valeurs JavaScript par des valeurs Python
+                context_str = filter_obj.context.replace('false', 'False').replace('true', 'True').replace('null', 'None')
+                context = ast.literal_eval(context_str)
+            except Exception:
+                context = {}
+            if not isinstance(context, dict):
+                context = {}
+
+        result = {'domain': self._get_filter_domain_text(filter_obj, context)}
+        if not context:
+            return result
+
+        try:
             # Récupérer le display_mode depuis le filtre
             # (uniquement si compatible avec les modes gérés par le tableau de bord)
             allowed_display_modes = dict(self._fields['display_mode'].selection)
@@ -668,34 +668,36 @@ class IsTableauDeBordLine(models.Model):
                 else:
                     result['graph_groupbys'] = str(row_groupby)
             
-            # Récupérer group_by pour le mode liste
+            # Récupérer group_by pour le mode liste et le Kanban (colonnes),
+            # et pour le graphique et le pivot sans regroupement
             if 'group_by' in context:
                 group_by = context['group_by']
                 if isinstance(group_by, list):
-                    result['list_groupby'] = ','.join(group_by)
-                elif group_by:
-                    result['list_groupby'] = str(group_by)
-            
+                    group_by = ','.join(group_by)
+                result['list_groupby'] = str(group_by) if group_by else ''
+                if group_by:
+                    result.setdefault('graph_groupbys', str(group_by))
+                    result.setdefault('pivot_row_groupby', str(group_by))
+
             return result
-            
+
         except Exception:
-            return {}
+            return result
 
     @api.model_create_multi
     def create(self, vals_list):
-        """Surcharge create pour extraire automatiquement les valeurs du filtre"""
+        """Surcharge create pour compléter avec les valeurs du favori celles qui ne sont pas fournies
+        (les valeurs fournies sont gardées : ligne dupliquée ou modifiée après le choix du favori)"""
         for vals in vals_list:
             if vals.get('filter_id'):
-                # Extraire les valeurs du contexte du filtre
                 filter_obj = self.env['ir.filters'].browse(vals['filter_id'])
-                
+                if not vals.get('model_id'):
+                    vals['model_id'] = self.env['ir.model']._get_id(filter_obj.model_id)
                 extracted = self._extract_filter_context_values(filter_obj)
-                
-                # Appliquer TOUTES les valeurs extraites (même si des valeurs existent déjà)
                 for key, value in extracted.items():
-                    if value:  # Seulement si la valeur extraite n'est pas vide
+                    if value and key not in vals:
                         vals[key] = value
-        
+
         return super().create(vals_list)
 
     def write(self, vals):
@@ -728,129 +730,70 @@ class IsTableauDeBordLine(models.Model):
             'tag': 'display_notification',
             'params': {
                 'title': 'Paramètres rechargés',
-                'message': 'Les paramètres ont été rechargés depuis le filtre.',
+                'message': 'Le domaine et les paramètres ont été rechargés depuis le favori.',
                 'type': 'success',
                 'sticky': False,
             }
         }
 
 
-    def action_open_filter(self):
-        """Ouvrir la recherche enregistrée en plein écran"""
+    def _get_domain(self):
+        """Domaine de la ligne sous forme de liste, expressions évaluées ([] si vide ou illisible)"""
         self.ensure_one()
-        if not self.filter_id:
-            return
-        
-        # Préparer le contexte
+        try:
+            domain = safe_eval(self.domain or '[]', get_domain_eval_context(self.env))
+        except Exception:
+            _logger.warning("Domaine illisible sur la ligne %s du tableau de bord : %s", self.id, self.domain)
+            return []
+        return list(domain) if isinstance(domain, (list, tuple)) else []
+
+    def _get_fullscreen_context(self):
+        """Contexte de la vue plein écran : réglages de la ligne"""
+        self.ensure_one()
         context = {}
-        if self.filter_id.context:
-            try:
-                import ast
-                # Remplacer null par None pour que ast.literal_eval fonctionne
-                context_str = self.filter_id.context.replace('null', 'None').replace('true', 'True').replace('false', 'False')
-                context = ast.literal_eval(context_str) if isinstance(context_str, str) else self.filter_id.context
-            except Exception as e:
-                context = {}
-        
-        # Ajouter/Surcharger avec les informations de la ligne si définies
+        if self.list_groupby and (self.display_mode in ('list', 'kanban')) and not self.kanban_ungroup:
+            context['group_by'] = [g.strip() for g in self.list_groupby.split(',') if g.strip()]
         if self.graph_measure:
             context['graph_measure'] = self.graph_measure
         if self.graph_groupbys:
-            # Convertir la chaîne en liste
             context['graph_groupbys'] = [g.strip() for g in self.graph_groupbys.split(',')]
         if self.graph_chart_type:
             context['graph_mode'] = self.graph_chart_type
         if self.graph_aggregator:
             context['graph_aggregator'] = self.graph_aggregator
         if self.pivot_measure:
-            context['pivot_measures'] = [self.pivot_measure]
+            context['pivot_measures'] = [g.strip() for g in self.pivot_measure.split(',')]
         if self.pivot_row_groupby:
             context['pivot_row_groupby'] = [g.strip() for g in self.pivot_row_groupby.split(',')]
         if self.pivot_col_groupby:
             context['pivot_column_groupby'] = [g.strip() for g in self.pivot_col_groupby.split(',')]
-        
-        # Préparer le domaine (filtre + domaine de l'action liée, non repris
-        # automatiquement dans le domaine du ir.filters)
-        eval_context = {
-            'context_today': lambda: date.today(),
-            'current_date': date.today().strftime('%Y-%m-%d'),
-            'relativedelta': relativedelta,
-            'timedelta': timedelta,
-            'uid': self.env.uid,
-            'user': self.env.user,
-        }
-        domain = []
-        if self.filter_id.domain:
-            try:
-                domain = safe_eval(self.filter_id.domain, eval_context)
-            except Exception:
-                domain = []
+        return context
 
-        if self.filter_id.action_id:
-            action = self.env['ir.actions.act_window'].sudo().browse(self.filter_id.action_id.id)
-            if action.exists() and action.domain:
-                try:
-                    action_domain = safe_eval(action.domain, eval_context)
-                    if action_domain:
-                        domain = expression.AND([action_domain, domain])
-                except Exception:
-                    pass
-        
-        # Déterminer les vues et le mode en fonction de display_mode
+    def _get_fullscreen_views(self):
+        """Vues et mode de la vue plein écran selon le mode d'affichage de la ligne"""
+        self.ensure_one()
         if self.display_mode == 'list':
-            views = [[False, 'list'], [False, 'form']]
-            view_mode = 'list,form'
-        elif self.display_mode == 'graph':
-            views = [[False, 'graph'], [False, 'list'], [False, 'form']]
-            view_mode = 'graph,list,form'
-        elif self.display_mode == 'pivot':
-            views = [[False, 'pivot'], [False, 'list'], [False, 'form']]
-            view_mode = 'pivot,list,form'
-        elif self.display_mode == 'kanban':
-            views = [[False, 'kanban'], [False, 'list'], [False, 'form']]
-            view_mode = 'kanban,list,form'
-        else:  # auto ou non défini
-            # Utiliser toutes les vues disponibles
-            views = [[False, 'list'], [False, 'graph'], [False, 'pivot'], [False, 'form']]
-            view_mode = 'list,graph,pivot,form'
-        
-        # Ouvrir l'action
+            return [[False, 'list'], [False, 'form']], 'list,form'
+        if self.display_mode == 'graph':
+            return [[False, 'graph'], [False, 'list'], [False, 'form']], 'graph,list,form'
+        if self.display_mode == 'pivot':
+            return [[False, 'pivot'], [False, 'list'], [False, 'form']], 'pivot,list,form'
+        if self.display_mode == 'kanban':
+            return [[False, 'kanban'], [False, 'list'], [False, 'form']], 'kanban,list,form'
+        return [[False, 'list'], [False, 'graph'], [False, 'pivot'], [False, 'form']], 'list,graph,pivot,form'
+
+    def action_open_filter(self):
+        """Ouvrir les données de la ligne en plein écran (modèle, domaine et réglages de la ligne)"""
+        self.ensure_one()
+        views, view_mode = self._get_fullscreen_views()
         return {
             'type': 'ir.actions.act_window',
-            'name': self.filter_id.name,
-            'res_model': self.filter_id.model_id,
+            'name': self.name,
+            'res_model': self.model_id.model,
             'views': views,
             'view_mode': view_mode,
-            'domain': domain,
-            'context': context,
-            'target': 'current',
-        }
-
-    def action_edit_filter(self):
-        """Ouvrir la fiche du filtre pour modification"""
-        self.ensure_one()
-        if not self.filter_id:
-            return {
-                'type': 'ir.actions.client',
-                'tag': 'display_notification',
-                'params': {
-                    'title': 'Aucun filtre',
-                    'message': 'Aucune recherche enregistrée n\'est associée à cette ligne.',
-                    'type': 'warning',
-                    'sticky': False,
-                }
-            }
-        
-        # Récupérer la vue formulaire personnalisée pour ir.filters
-        view_id = self.env.ref('is_tableau_de_bord18.view_ir_filters_form_tableau_de_bord').id
-        
-        return {
-            'type': 'ir.actions.act_window',
-            'name': 'Modifier la recherche enregistrée',
-            'res_model': 'ir.filters',
-            'res_id': self.filter_id.id,
-            'view_mode': 'form',
-            'views': [[view_id, 'form']],
+            'domain': self._get_domain(),
+            'context': self._get_fullscreen_context(),
             'target': 'current',
         }
 

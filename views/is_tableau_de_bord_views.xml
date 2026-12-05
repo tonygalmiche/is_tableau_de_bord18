@@ -28,8 +28,7 @@
                             <field name="line_ids" context="{'form_view_ref': 'is_tableau_de_bord18.view_is_tableau_de_bord_line_edit_form'}">
                                 <list>
                                     <field name="sequence" widget="handle"/>
-                                    <button name="action_open_filter" type="object" icon="fa-eye"    title="Ouvrir en plein écran" invisible="not filter_id"/>
-                                    <button name="action_edit_filter" type="object" icon="fa-search" title="Ouvrir le filtre"      invisible="not filter_id"/>
+                                    <button name="action_open_filter" type="object" icon="fa-eye"    title="Ouvrir en plein écran"/>
                                     <button name="action_duplicate_line" type="object" icon="fa-copy" title="Dupliquer cette ligne"/>
                                     <field name="name"/>
                                     <field name="model_id" optional="show"/>
@@ -92,7 +91,7 @@
             <form string="Modification de la ligne du tableau de bord">
                 <sheet>
                     <group>
-                        <group string="Sélection du filtre">
+                        <group string="Sélection des données">
                             <field name="tableau_id" invisible="1"/>
                             <field name="model_ids" widget="many2many_tags" invisible="1"/>
                             <field name="model_id" options="{'no_create': True, 'no_open': True}" domain="[('id', 'in', model_ids)]"/>
@@ -107,6 +106,9 @@
                             <field name="width"/>
                             <field name="height"/>
                         </group>
+                    </group>
+                    <group string="Domaine" invisible="not model_id">
+                        <field name="domain" widget="domain" options="{'model': 'model_name'}" nolabel="1" colspan="2"/>
                     </group>
                     <group string="Association des filtres">
                         <field name="line_filter_ids">

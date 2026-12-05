@@ -12,8 +12,9 @@ Le module **is_tableau_de_bord18** est un module développé par InfoSaône perm
 - **Organisation flexible** : Organisez vos indicateurs clés selon vos besoins métier
 
 ### 2. Intégration des recherches enregistrées
-- **Utilisation des favoris Odoo** : Réutilisez vos recherches enregistrées existantes
-- **Filtrage par modèle** : Sélectionnez le modèle (factures, commandes, contacts, etc.)
+- **Lignes indépendantes des favoris** : modèle et domaine stockés sur la ligne ; supprimer ou modifier un favori ne change pas le tableau de bord
+- **Utilisation des favoris Odoo** : un favori pré-remplit la ligne (domaine et réglages), sans lien ensuite
+- **Filtrage par modèle** : Sélectionnez le modèle parmi ceux de vos menus et de vos favoris
 - **Filtrage par utilisateur** : Affichez vos propres recherches ou celles d'autres utilisateurs
 - **Support multi-modèles** : Combinez des données de différents modèles sur un même tableau de bord
 
@@ -50,7 +51,7 @@ Le module **is_tableau_de_bord18** est un module développé par InfoSaône perm
 #### 🗂️ Mode Kanban
 - **Rendu natif Odoo** : la tuile monte la vraie vue Kanban du modèle cible (même composant que celui utilisé nativement dans l'application), avec un rendu strictement identique à la vue kanban standard (cartes, couleurs, images, widgets, tags...)
 - **Ouverture de fiche** : cliquer sur une carte ouvre directement l'enregistrement, comme dans une vue kanban normale
-- **Regroupement automatique** : si le favori (ou la vue du modèle) définit un groupement (ex : pipeline CRM par étape), les colonnes s'affichent automatiquement
+- **Regroupement automatique** : si la ligne (champ « Regroupement liste », repris du favori) ou la vue du modèle définit un groupement (ex : pipeline CRM par étape), les colonnes s'affichent automatiquement
 - **Option "Kanban sans regroupement"** : force un affichage à plat (sans colonnes), même si le filtre enregistré ou la vue kanban du modèle définit un regroupement par défaut
 
 ### 4. Personnalisation de l'affichage
@@ -76,7 +77,6 @@ Le module **is_tableau_de_bord18** est un module développé par InfoSaône perm
 
 #### Actions disponibles
 - **👁️ Voir en plein écran** : Ouvrir la recherche dans une vue complète
-- **🔍 Modifier le filtre** : Accéder directement à la fiche du filtre
 - **📋 Dupliquer une ligne** : Créer rapidement une variante d'un élément
 - **✏️ Modifier la ligne** : Éditer la configuration de l'élément (gestionnaires uniquement)
 
@@ -121,8 +121,9 @@ Modèle principal représentant un tableau de bord
 - `name` : Nom de l'élément
 - `sequence` : Ordre d'affichage
 - `model_id` : Modèle Odoo concerné
-- `user_id` : Utilisateur propriétaire du filtre
-- `filter_id` : Recherche enregistrée (favori)
+- `domain` : Domaine des données affichées (expressions comme `context_today()` évaluées à l'affichage)
+- `user_id` : Utilisateur dont les favoris sont proposés
+- `filter_id` : Favori qui a servi à pré-remplir la ligne (pour info)
 - `width` / `height` : Dimensions de l'élément
 - `display_mode` : Mode d'affichage (list/graph/pivot/kanban)
 - `graph_*` : Configuration spécifique aux graphiques
@@ -140,7 +141,7 @@ Configuration des champs en mode liste
 
 ### Contrôleur HTTP
 
-#### TableauDeBordController (`/tableau_de_bord/get_filter_data`)
+#### TableauDeBordController (`/tableau_de_bord/get_line_data/<line_id>`)
 - Récupération dynamique des données
 - Support de tous les modes d'affichage
 - Gestion des contextes et domaines
@@ -188,8 +189,8 @@ Configuration des champs en mode liste
 
 #### Configurer une ligne
 1. **Sélectionnez un modèle** : Choisissez le type de données (factures, commandes, etc.)
-2. **Sélectionnez un utilisateur** : Filtrez les recherches par utilisateur (optionnel)
-3. **Sélectionnez une recherche enregistrée** : Choisissez parmi vos favoris
+2. **Sélectionnez un favori** (optionnel) : il pré-remplit le domaine et les réglages ; le champ utilisateur filtre la liste des favoris
+3. **Renseignez ou ajustez le domaine**
 4. **Configurez l'affichage** :
    - Choisissez le mode (Liste, Graphique, Pivot, Kanban)
    - Définissez la largeur et la hauteur
@@ -284,6 +285,14 @@ Les domaines et contextes des recherches enregistrées sont respectés :
 - Consultez la console JavaScript du navigateur
 
 ## 📝 Notes de version
+
+### Version 0.9 (18.0.2.0.9)
+- **Lignes indépendantes des favoris** (repris de `is_tableau_de_bord16` 16.0.0.6.0) : modèle (obligatoire) et nouveau champ `domain` stockés sur la ligne, favori facultatif servant seulement à pré-remplir la ligne (libellé « Favori (pré-remplissage) ») ; supprimer ou modifier un favori ne change plus le tableau de bord
+- Domaine copié du favori en texte : domaine du favori, ET domaine de son action, ET archivés inclus si `active_test` est à False dans son contexte ; expressions (`context_today()`, `time.strftime(...)`…) gardées et évaluées à chaque affichage
+- Choix du modèle limité aux modèles des menus visibles et des favoris de l'utilisateur
+- Affichage et plein écran construits depuis la ligne (route `/tableau_de_bord/get_line_data/<line_id>`) ; Kanban : colonnes lues dans « Regroupement liste »
+- Bouton « Modifier le filtre » supprimé
+- Migration : `model_id` renseigné depuis le favori si vide ; domaine du favori copié ; `group_by` du favori copié sur les graphiques et tableaux croisés sans regroupement, et sur les Kanban (colonnes)
 
 ### Version 0.8 (18.0.2.0.8)
 - Mode Graphique : nouveau champ **Type de mesure** (Compteur / Somme / Taux). "Taux" affiche deux sélecteurs multi-champs Numérateur/Dénominateur (chacun sommé), pour calculer un pourcentage (ex: taux de conversion gagné/perdu) par regroupement (secteur, mois, année...).
