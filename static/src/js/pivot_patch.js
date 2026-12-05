@@ -54,7 +54,13 @@ patch(PivotModel.prototype, {
         const savedKeys = tree.sortedKeys;
         let keys = savedKeys || [...tree.directSubTrees.keys()];
         if (!this.metaData.sortedColumn && options.sort_by === "row" && options.sort_order === "desc") {
-            keys = [...tree.directSubTrees.keys()].reverse();
+            // Ordre d'Odoo inversé, groupe vide (« Aucun ») gardé à la fin comme en ordre croissant
+            const isEmpty = (key) => {
+                const values = tree.directSubTrees.get(key).root.values;
+                return values[values.length - 1] === false;
+            };
+            const allKeys = [...tree.directSubTrees.keys()];
+            keys = [...allKeys.filter((key) => !isEmpty(key)).reverse(), ...allKeys.filter(isEmpty)];
         }
         const limited = options.limit > 0 && keys.length > options.limit;
         if (limited) {
