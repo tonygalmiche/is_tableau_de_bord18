@@ -322,6 +322,8 @@ Les domaines et contextes des recherches enregistrées sont respectés :
 ### Version 0.12 (18.0.2.0.12)
 - **Tableau croisé en vraie vue Odoo** (V1) : vue pivot d'Odoo montée dans la tuile (même principe que le Kanban), tuile et plein écran identiques
 - Patch de la vue pivot (`pivot_patch.js`), actif seulement avec la clé de contexte `is_tdb_pivot` : tri par défaut (total ou libellé, croissant ou décroissant), Top N avec total recalculé sur les lignes affichées, totaux des lignes / colonnes masqués, ligne des mesures masquée si le titre des données est décoché
+- Tri sur le libellé décroissant : groupe vide (« Aucun ») gardé à la fin
+- Dans la tuile seulement (plein écran et vue standard inchangés) : tableau sur toute la largeur (défilement s'il est plus large), lignes resserrées, nombres arrondis à l'entier, en-têtes de colonnes sur plusieurs lignes si besoin, marges des cellules réduites
 - Plusieurs mesures possibles (séparées par des virgules) ; plusieurs niveaux de regroupement affichés
 - Rendu du module supprimé pour ce mode (`_get_pivot_data`, dessin JS)
 - Sans migration : réglages existants lus tels quels
