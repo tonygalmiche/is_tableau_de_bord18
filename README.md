@@ -86,6 +86,39 @@ Le module **is_tableau_de_bord18** est un module développé par InfoSaône perm
 - Mode édition pour les gestionnaires
 - Mode consultation pour les utilisateurs
 
+### 6. Import JSON
+
+- Menu **Tableaux de bord / Importer un tableau de bord (JSON)** (gestionnaires) : fichier ou texte JSON, crée un nouveau tableau de bord, sans favori.
+- Aucun id dans le JSON : modèle, champs et filtres par leur nom ; clés = noms des champs de la ligne.
+- Domaine : liste JSON, ou texte avec expressions (`"[('date', '>=', context_today() - relativedelta(months=1))]"`).
+- Clés propres à la 18 : `kanban_ungroup`, `measure_type`, `groupby_period_1/2` ; champs par leur nom : `measure_field`, `groupby_field_1/2`, `numerator_fields` et `denominator_fields` (listes). Sélecteurs de la fiche déduits de `graph_measure` et `graph_groupbys` s'ils sont absents.
+- Contrôle avant création : modèles, champs, filtres et valeurs inconnus listés, import arrêté.
+- Clés inconnues (propres à une autre version) : ignorées, listées dans le message de fin d'import.
+- Code dans `models/is_tableau_de_bord_json.py`, commun à toutes les versions du module.
+- Export JSON : à venir.
+
+Exemple :
+
+```json
+{
+  "format": 1,
+  "name": "Suivi des pannes équipement",
+  "filters": [{"name": "Date", "type": "date"}],
+  "lines": [{
+    "name": "TOP 10 des pannes presses",
+    "model": "is.presse.arret",
+    "domain": [["type_arret_id.name5x5", "=", "PANNE PRESSE"]],
+    "display_mode": "graph",
+    "graph_chart_type": "bar",
+    "graph_measure": "__count",
+    "graph_groupbys": "presse_id",
+    "pivot_sort_by": "total", "pivot_sort_order": "desc", "limit": 10,
+    "width": "6", "height": "400",
+    "line_filters": [{"filter": "Date", "field": "date_heure"}]
+  }]
+}
+```
+
 ## 🔐 Gestion des droits
 
 ### Deux niveaux d'accès
@@ -285,6 +318,12 @@ Les domaines et contextes des recherches enregistrées sont respectés :
 - Consultez la console JavaScript du navigateur
 
 ## 📝 Notes de version
+
+### Version 0.10 (18.0.2.0.10)
+- **Import JSON** (repris de `is_tableau_de_bord16` 16.0.0.7.0) : menu « Importer un tableau de bord (JSON) » pour les gestionnaires (fichier ou texte collé), création d'un nouveau tableau sans favori
+- Contrôle avant création (modèles, champs, filtres, valeurs inconnus : import arrêté) ; clés propres à une autre version ignorées et listées
+- En plus de la 16 : domaine en texte avec expressions ; clés de la 18 (Kanban, Taux, sélecteurs de regroupement et de mesure) lues
+- Code commun aux versions dans `models/is_tableau_de_bord_json.py`
 
 ### Version 0.9 (18.0.2.0.9)
 - **Lignes indépendantes des favoris** (repris de `is_tableau_de_bord16` 16.0.0.6.0) : modèle (obligatoire) et nouveau champ `domain` stockés sur la ligne, favori facultatif servant seulement à pré-remplir la ligne (libellé « Favori (pré-remplissage) ») ; supprimer ou modifier un favori ne change plus le tableau de bord

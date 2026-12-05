@@ -6,7 +6,7 @@
   # entrée dans "Notes de version" du README.md, 3) si une migration de données est
   # nécessaire, créer migrations/<version>/post-migrate.py (le dossier doit correspondre
   # exactement à cette version pour être exécuté).
-  "version"   : "18.0.2.0.9",
+  "version"   : "18.0.2.0.10",
   "author"    : "InfoSaône / Tony Galmiche",
   "maintainer": "InfoSaône",
   "website"   : "http://www.infosaone.com",
@@ -36,6 +36,7 @@ Fonctionnalités :
   'security/ir.model.access.csv',
   'views/ir_filters_views.xml',
   'views/is_tableau_de_bord_views.xml',
+  'views/is_tableau_de_bord_json_views.xml',
   ],   
    'assets': {
         'web.assets_backend': [
