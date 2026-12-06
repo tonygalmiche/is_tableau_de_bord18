@@ -2,7 +2,8 @@
 
 // Barres de la vue graphique d'Odoo (D5, D6).
 //   D5 (toutes les vues graphiques, sans option) : barres empilées avec plusieurs séries, infobulle de toute
-//      la barre : période, valeur de chaque série (ordre des séries, séries à 0 masquées), total.
+//      la barre, à côté : période, valeur de chaque série (ordre de la pile, de haut en bas ; séries à 0
+//      masquées ; segment survolé sur fond gris), total.
 //   D6 (option de la ligne « Afficher les totaux », clé de contexte is_tdb_graph.show_totals) :
 //      total de chaque barre au-dessus (barres empilées : total de la pile), au format de la vue.
 
@@ -38,10 +39,11 @@ patch(GraphRenderer.prototype, {
         const { allIntegers, fieldAttrs, measure } = metaData;
         const widget = fieldAttrs[measure] && fieldAttrs[measure].widget;
         const index = tooltipModel.dataPoints[0].dataIndex;
-        // Séries de la barre dans l'ordre des séries (sans la courbe de la somme d'Odoo)
+        // Séries de la barre dans l'ordre de la pile, de haut en bas (dernière série en haut),
+        // sans la courbe de la somme d'Odoo
         const points = tooltipModel.dataPoints
             .filter((point) => data.datasets[point.datasetIndex])
-            .sort((a, b) => a.datasetIndex - b.datasetIndex);
+            .sort((a, b) => b.datasetIndex - a.datasetIndex);
         const items = [];
         // Série de chaque ligne de l'infobulle (null : période, total), pour surligner le segment survolé
         const rows = [];
