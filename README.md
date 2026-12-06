@@ -87,8 +87,8 @@ Le module **is_tableau_de_bord18** est un module développé par InfoSaône perm
 
 #### Filtres du tableau
 - Types : Texte, Date, Liste ; chaque ligne relie le filtre à un de ses champs ; valeur mémorisée par utilisateur
-- **Liste** : cases à cocher (choix multiple), champ sélection ou many2one, le même sur toutes les lignes (contrôlé à l'enregistrement) ; valeurs : libellés de la sélection, ou enregistrements présents dans les données ; « Non renseigné » = champ vide
-- Bouton **Tout afficher** : tous les filtres remis à zéro
+- **Liste** : cases à cocher (choix multiple, case « Tous »), champ sélection ou many2one, le même sur toutes les lignes (contrôlé à l'enregistrement) ; valeurs : libellés de la sélection, ou enregistrements présents dans les données ; « Non renseigné » = champ vide
+- **Tout afficher** (croix à droite de la loupe, si un filtre est actif) : tous les filtres remis à zéro
 
 ### 6. Import JSON
 
