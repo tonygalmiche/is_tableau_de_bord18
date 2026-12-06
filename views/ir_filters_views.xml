@@ -22,7 +22,7 @@
                     <notebook>
                         <page string="Filtre (Domaine)" name="domain">
                             <group>
-                                <field name="domain" widget="domain" options="{'model': 'model_id', 'allow_expressions': True}" nolabel="1"/>
+                                <field name="domain" widget="domain" options="{'model': 'model_id'}" nolabel="1"/>
                             </group>
                         </page>
                         <page string="Détails techniques" name="technical">
