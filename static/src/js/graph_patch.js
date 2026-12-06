@@ -7,6 +7,7 @@
 //                          tri sur le total : graph_order standard (et camembert, que la vue ne trie pas)
 //   limit                : Top N des groupes de l'axe X (ou des parts du camembert), après le tri
 //   hide_legend          : légende masquée
+//   (sans clé)           : axe des valeurs en entiers pour un nombre d'enregistrements ou un champ entier
 //   ratio                : Taux = Σ numérateur ÷ Σ dénominateur en %, mesure fictive "__tdb_ratio"
 //                          (sommes lues dans le même read_group, affichées dans l'infobulle)
 
@@ -140,6 +141,19 @@ patch(GraphRenderer.prototype, {
             legendOptions.display = false;
         }
         return legendOptions;
+    },
+
+    getScaleOptions() {
+        const scales = super.getScaleOptions(...arguments);
+        const { fieldAttrs, fields, measure } = this.model.metaData;
+        const integer = measure === "__count" || (fields[measure] && fields[measure].type === "integer");
+        if (this.model._getTdbOptions() && integer && scales.y) {
+            // Nombre d'enregistrements ou champ entier : graduations entières, sans décimales
+            scales.y.ticks.precision = 0;
+            scales.y.ticks.callback = (value) =>
+                this.formatValue(value, true, fieldAttrs[measure] && fieldAttrs[measure].widget);
+        }
+        return scales;
     },
 
     getTooltipItems(data, metaData, tooltipModel) {

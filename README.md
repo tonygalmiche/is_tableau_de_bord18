@@ -319,7 +319,7 @@ Les domaines et contextes des recherches enregistrées sont respectés :
 
 ### Version 0.13 (18.0.2.0.13)
 - **Graphique en vraie vue Odoo** (V2) : vue graphique d'Odoo montée dans la tuile (même principe que le Kanban et le tableau croisé), tuile et plein écran identiques
-- Patch de la vue graphique (`graph_patch.js`), actif seulement avec la clé de contexte `is_tdb_graph` : Taux (Σ ÷ Σ dans le même `read_group`, sommes dans l'infobulle), tri sur le libellé décroissant, Top N après le tri, légende masquée, tri sur le total du camembert
+- Patch de la vue graphique (`graph_patch.js`), actif seulement avec la clé de contexte `is_tdb_graph` : Taux (Σ ÷ Σ dans le même `read_group`, sommes dans l'infobulle), tri sur le libellé décroissant, Top N après le tri, légende masquée, tri sur le total du camembert, axe des valeurs en entiers pour un nombre d'enregistrements ou un champ entier
 - Tri sur le total : `graph_order` standard ; barres empilées avec 2 regroupements (sauf Taux)
 - Rendu du module supprimé pour ce mode (`_get_graph_data`, `_get_graph_ratio_data`, dessin Chart.js) ; Chart.js retiré des assets (chargé par la vue d'Odoo)
 - Sans migration : réglages existants lus tels quels
