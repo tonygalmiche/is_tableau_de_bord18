@@ -5,6 +5,7 @@
 //   anneau : trou au centre (cutout de Chart.js)
 //   centre : total de la mesure (parts visibles, celles masquées par la légende retirées), au format
 //            de la vue ; taille du texte adaptée au trou de l'anneau
+//   texte sous le total (option, champ « Texte sous le chiffre » de la ligne, clé is_tdb_graph.center_text)
 
 import { patch } from "@web/core/utils/patch";
 import { _t } from "@web/core/l10n/translation";
@@ -21,12 +22,12 @@ patch(GraphRenderer.prototype, {
         const options = this.model._getTdbOptions && this.model._getTdbOptions();
         if (options && options.doughnut && config.type === "pie") {
             config.options.cutout = CUTOUT;
-            config.plugins = [...(config.plugins || []), this._tdbDoughnutCenterPlugin()];
+            config.plugins = [...(config.plugins || []), this._tdbDoughnutCenterPlugin(options.center_text || "")];
         }
         return config;
     },
 
-    _tdbDoughnutCenterPlugin() {
+    _tdbDoughnutCenterPlugin(centerText) {
         const renderer = this;
         // Comparaison en texte : _t peut renvoyer une traduction différée (objet)
         const noData = String(_t("No data"));
@@ -65,11 +66,31 @@ patch(GraphRenderer.prototype, {
                     size -= 1;
                     ctx.font = `bold ${size}px ${family}`;
                 }
-                ctx.fillStyle = (chart.options.color && typeof chart.options.color === "string")
+                const color = (chart.options.color && typeof chart.options.color === "string")
                     ? chart.options.color : "#495057";
+                ctx.fillStyle = color;
                 ctx.textAlign = "center";
                 ctx.textBaseline = "middle";
-                ctx.fillText(text, arc.x, arc.y);
+                if (!centerText) {
+                    ctx.fillText(text, arc.x, arc.y);
+                    ctx.restore();
+                    return;
+                }
+                // Total un peu au-dessus du centre, texte de la ligne en dessous, plus petit et plus clair
+                let smallSize = Math.max(MIN_FONT_SIZE, Math.round(size * 0.45));
+                ctx.font = `${smallSize}px ${family}`;
+                while (smallSize > MIN_FONT_SIZE && ctx.measureText(centerText).width > maxWidth) {
+                    smallSize -= 1;
+                    ctx.font = `${smallSize}px ${family}`;
+                }
+                const gap = Math.round(size * 0.15);
+                const blockHeight = size + gap + smallSize;
+                const top = arc.y - blockHeight / 2;
+                ctx.font = `bold ${size}px ${family}`;
+                ctx.fillText(text, arc.x, top + size / 2);
+                ctx.font = `${smallSize}px ${family}`;
+                ctx.globalAlpha = 0.75;
+                ctx.fillText(centerText, arc.x, top + size + gap + smallSize / 2);
                 ctx.restore();
             },
         };

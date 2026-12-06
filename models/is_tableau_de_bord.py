@@ -936,6 +936,8 @@ class IsTableauDeBordLine(models.Model):
                 'hide_legend': not self.graph_show_legend,
                 'show_totals': self.graph_show_totals,
                 'doughnut': self.graph_doughnut,
+                # Anneau : texte sous le total (champ du mode Indicateur, texte simple)
+                'center_text': (self.kpi_text or '') if self.graph_doughnut else '',
                 'ratio': {
                     'numerator': self.numerator_field_ids.mapped('name'),
                     'denominator': self.denominator_field_ids.mapped('name'),
