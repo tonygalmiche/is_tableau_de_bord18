@@ -46,11 +46,11 @@ function refreshListFilterLabel(input, choices) {
     if (values.length === 1) {
         const choice = (choices || []).find((c) => c.value === values[0]);
         label = choice ? choice.label : "1 choisi";
-    } else if (values.length > 1) {
+    } else if (values.length > 1 && values.length < (choices || []).length) {
         label = `${values.length} choisis`;
     }
     button.querySelector(".tdb-list-filter-label").textContent = label;
-    button.classList.toggle("tdb-list-filter-active", values.length > 0);
+    button.classList.toggle("tdb-list-filter-active", label !== "Tous");
 }
 
 /** Ouvre la liste à cocher ; onChange appelé à la fermeture si la sélection a changé */
@@ -61,7 +61,12 @@ function openListFilterDropdown(button, input, choices, onChange) {
     const dropdown = document.createElement("div");
     dropdown.className = "tdb-list-filter-dropdown dropdown-menu show";
     dropdown.dataset.filterId = input.dataset.filterId;
-    dropdown.innerHTML = (choices || []).map((choice, index) => `
+    dropdown.innerHTML = `
+        <label class="dropdown-item d-flex align-items-center gap-2 mb-0 fw-bold">
+            <input type="checkbox" class="form-check-input mt-0 tdb-list-filter-all"/>
+            <span>Tous</span>
+        </label>
+        <div class="dropdown-divider my-1"></div>` + (choices || []).map((choice, index) => `
         <label class="dropdown-item d-flex align-items-center gap-2 mb-0">
             <input type="checkbox" class="form-check-input mt-0" data-index="${index}"
                    ${selected.includes(JSON.stringify(choice.value)) ? "checked" : ""}/>
@@ -69,8 +74,22 @@ function openListFilterDropdown(button, input, choices, onChange) {
         </label>`).join("");
     const rect = button.getBoundingClientRect();
     dropdown.style.cssText = `position: fixed; top: ${rect.bottom + 2}px; left: ${rect.left}px; z-index: 1060; max-height: 60vh; overflow-y: auto;`;
-    dropdown.addEventListener("change", () => {
-        const values = [...dropdown.querySelectorAll("input:checked")].map((cb) => choices[cb.dataset.index].value);
+    // Case « Tous » : cochée si tout est coché, à moitié si une partie seulement
+    const allBox = dropdown.querySelector(".tdb-list-filter-all");
+    const boxes = [...dropdown.querySelectorAll("input[data-index]")];
+    const refreshAllBox = () => {
+        const checked = boxes.filter((cb) => cb.checked).length;
+        allBox.checked = checked > 0 && checked === boxes.length;
+        allBox.indeterminate = checked > 0 && checked < boxes.length;
+    };
+    refreshAllBox();
+    dropdown.addEventListener("change", (ev) => {
+        if (ev.target === allBox) {
+            const checkAll = !boxes.every((cb) => cb.checked);
+            boxes.forEach((cb) => (cb.checked = checkAll));
+        }
+        refreshAllBox();
+        const values = boxes.filter((cb) => cb.checked).map((cb) => choices[cb.dataset.index].value);
         input.value = values.length ? JSON.stringify(values) : "";
         refreshListFilterLabel(input, choices);
     });
