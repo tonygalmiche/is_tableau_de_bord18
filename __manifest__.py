@@ -48,6 +48,7 @@ Fonctionnalités :
             'is_tableau_de_bord18/static/src/js/graph_bar_patch.js',
             'is_tableau_de_bord18/static/src/js/graph_doughnut_patch.js',
             'is_tableau_de_bord18/static/src/js/pivot_patch.js',
+            'is_tableau_de_bord18/static/src/xml/pivot_renderer.xml',
             'is_tableau_de_bord18/static/src/js/dashboard_view.js',
             'is_tableau_de_bord18/static/src/js/custom_favorite_item.js',
             'is_tableau_de_bord18/static/src/xml/dashboard_tooltip.xml',

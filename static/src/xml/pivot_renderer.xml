@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <!-- Tableau croisé du tableau de bord (tuile et plein écran, clé de contexte is_tdb_pivot) :
+         classe o_tdb_pivot sur la table pour le style du module (dashboard.css) -->
+    <t t-inherit="web.PivotRenderer" t-inherit-mode="extension">
+        <xpath expr="//table" position="attributes">
+            <attribute name="t-att-class">{ o_enable_linking: !model.metaData.disableLinking, o_tdb_pivot: !!model._getTdbOptions() }</attribute>
+        </xpath>
+    </t>
+
+</templates>

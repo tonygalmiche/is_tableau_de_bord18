@@ -128,33 +128,33 @@
     white-space: normal !important;
 }
 
-/* Lignes alternées blanc / gris très clair dans la tuile (lecture des lignes) ;
-   remplace le fond gris des cellules de valeurs d'Odoo (bg-100) */
-.o_pivot_dashboard_tile .o_pivot table tbody tr > * {
+/* Tableau croisé du tableau de bord, tuile et plein écran (classe o_tdb_pivot, pivot_renderer.xml) :
+   lignes alternées blanc / gris très clair ; remplace le fond gris des cellules de valeurs d'Odoo (bg-100) */
+.o_pivot table.o_tdb_pivot tbody tr > * {
     background-color: #fff !important;
 }
-.o_pivot_dashboard_tile .o_pivot table tbody tr:nth-child(even) > * {
+.o_pivot table.o_tdb_pivot tbody tr:nth-child(even) > * {
     background-color: #f8f9fa !important;
 }
 /* Colonne survolée par la souris : un peu plus foncée, alternance des lignes gardée */
-.o_pivot_dashboard_tile .o_pivot table tbody tr > td.o_cell_hover {
+.o_pivot table.o_tdb_pivot tbody tr > td.o_cell_hover {
     background-color: #f3f4f6 !important;
 }
-.o_pivot_dashboard_tile .o_pivot table tbody tr:nth-child(even) > td.o_cell_hover {
+.o_pivot table.o_tdb_pivot tbody tr:nth-child(even) > td.o_cell_hover {
     background-color: #eef0f2 !important;
 }
 /* Ligne survolée : gris plus marqué ; cellule sous la souris encore un peu plus foncée */
-.o_pivot_dashboard_tile .o_pivot table tbody tr:hover > * {
+.o_pivot table.o_tdb_pivot tbody tr:hover > * {
     background-color: #eceef1 !important;
 }
-.o_pivot_dashboard_tile .o_pivot table tbody tr:hover > td.o_cell_hover {
+.o_pivot table.o_tdb_pivot tbody tr:hover > td.o_cell_hover {
     background-color: #e2e5e9 !important;
 }
 /* Ligne Total (1re ligne) : gris plus foncé que la ligne survolée, pour la faire ressortir */
-.o_pivot_dashboard_tile .o_pivot table tbody tr:first-child > * {
+.o_pivot table.o_tdb_pivot tbody tr:first-child > * {
     background-color: #cdd1d7 !important;
 }
-.o_pivot_dashboard_tile .o_pivot table tbody tr:first-child > td.o_cell_hover {
+.o_pivot table.o_tdb_pivot tbody tr:first-child > td.o_cell_hover {
     background-color: #c3c8cf !important;
 }
 
