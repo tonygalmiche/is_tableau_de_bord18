@@ -32,9 +32,9 @@
 
     <menuitem id="is_tableau_de_bord_menu_import_json"
               name="Importer un tableau de bord (JSON)"
-              parent="is_tableau_de_bord_menu_root"
+              parent="is_tableau_de_bord_menu_config_root"
               action="is_tableau_de_bord_json_import_action"
               groups="group_tableau_de_bord_manager"
-              sequence="40"/>
+              sequence="30"/>
 
 </odoo>

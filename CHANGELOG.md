@@ -7,6 +7,7 @@ Module `is_tableau_de_bord18`. Version 0.N = `18.0.2.0.N` dans le manifeste. Dat
 - Contrôle : filtre Liste relié à un champ sélection ou many2one, le même (ou la même liste de valeurs) sur toutes les lignes ; champs proposés limités dans la fiche de la ligne
 - **Tout afficher** : petite croix à droite de la loupe, visible si un filtre est actif ; tous les filtres remis à zéro
 - Import JSON : filtre `"type": "list"`
+- Menu Configuration (gestionnaires) : Tableaux de bord, Couleurs des graphiques, Importer un tableau de bord (JSON)
 - Sans migration ; filtres Texte et Date inchangés
 
 ## 0.22 — 06/12/2026

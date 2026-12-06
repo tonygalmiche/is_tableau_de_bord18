@@ -92,7 +92,7 @@ Le module **is_tableau_de_bord18** est un module développé par InfoSaône perm
 
 ### 6. Import JSON
 
-- Menu **Tableaux de bord / Importer un tableau de bord (JSON)** (gestionnaires) : fichier ou texte JSON, crée un nouveau tableau de bord, sans favori.
+- Menu **Tableaux de bord / Configuration / Importer un tableau de bord (JSON)** (gestionnaires) : fichier ou texte JSON, crée un nouveau tableau de bord, sans favori.
 - Aucun id dans le JSON : modèle, champs et filtres par leur nom ; clés = noms des champs de la ligne.
 - Domaine : liste JSON, ou texte avec expressions (`"[('date', '>=', context_today() - relativedelta(months=1))]"`).
 - Clés propres à la 18 : `kanban_ungroup`, `measure_type`, `groupby_period_1/2` ; champs par leur nom : `measure_field`, `groupby_field_1/2`, `numerator_fields` et `denominator_fields` (listes). Sélecteurs de la fiche déduits de `graph_measure` et `graph_groupbys` s'ils sont absents.

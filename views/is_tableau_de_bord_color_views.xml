@@ -45,9 +45,9 @@
 
     <menuitem id="is_tableau_de_bord_menu_color"
               name="Couleurs des graphiques"
-              parent="is_tableau_de_bord_menu_root"
+              parent="is_tableau_de_bord_menu_config_root"
               action="is_tableau_de_bord_color_action"
               groups="group_tableau_de_bord_manager"
-              sequence="30"/>
+              sequence="20"/>
 
 </odoo>

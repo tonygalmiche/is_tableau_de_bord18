@@ -492,13 +492,18 @@ action = records.action_refresh_all_lines_from_filters()
               groups="group_tableau_de_bord_user"
               sequence="10"/>
 
-    <!-- Menu de configuration pour les gestionnaires -->
-    <menuitem id="is_tableau_de_bord_menu_config"
+    <!-- Menu Configuration pour les gestionnaires : tableaux, couleurs, import JSON -->
+    <menuitem id="is_tableau_de_bord_menu_config_root"
               name="Configuration"
               parent="is_tableau_de_bord_menu_root"
-              action="is_tableau_de_bord_action_config"
               groups="group_tableau_de_bord_manager"
               sequence="20"/>
+    <menuitem id="is_tableau_de_bord_menu_config"
+              name="Tableaux de bord"
+              parent="is_tableau_de_bord_menu_config_root"
+              action="is_tableau_de_bord_action_config"
+              groups="group_tableau_de_bord_manager"
+              sequence="10"/>
 
 
 </odoo>
