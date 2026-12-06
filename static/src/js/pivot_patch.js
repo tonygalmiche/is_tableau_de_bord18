@@ -12,7 +12,7 @@
 //   tile                 : affichage dans la tuile (pas en plein écran) : nombres arrondis à l'entier
 //   ratio                : colonne Taux = Σ numérateur ÷ Σ dénominateur en %, mesure fictive "__tdb_ratio"
 //                          (sommes lues dans le même read_group) ; rapport des sommes sur chaque ligne,
-//                          colonne et total ; dénominateur à 0 : cellule vide
+//                          colonne et total ; dénominateur à 0 : tiret, ligne mise à la fin au tri sur le Taux
 
 import { patch } from "@web/core/utils/patch";
 import { registry } from "@web/core/registry";
@@ -127,6 +127,30 @@ patch(PivotModel.prototype, {
             );
         }
         return measurements;
+    },
+
+    _sortRows(sortedColumn, config) {
+        super._sortRows(...arguments);
+        if (sortedColumn.measure !== RATIO_MEASURE) {
+            return;
+        }
+        // Taux : lignes sans taux (dénominateur à 0) à la fin, quel que soit le sens du tri
+        const data = config.data || this.data;
+        const colGroupValues = sortedColumn.groupId[1];
+        const moveEmptyLast = (tree) => {
+            if (tree.sortedKeys) {
+                const isEmpty = (key) => this._getCellValue(
+                    [tree.directSubTrees.get(key).root.values, colGroupValues],
+                    RATIO_MEASURE, sortedColumn.originIndexes, { data }
+                ) === undefined;
+                tree.sortedKeys = [
+                    ...tree.sortedKeys.filter((key) => !isEmpty(key)),
+                    ...tree.sortedKeys.filter(isEmpty),
+                ];
+            }
+            tree.directSubTrees.forEach(moveEmptyLast);
+        };
+        moveEmptyLast(data.rowGroupTree);
     },
 
     getTable() {

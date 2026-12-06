@@ -7,6 +7,10 @@
         <xpath expr="//table" position="attributes">
             <attribute name="t-att-class">{ o_enable_linking: !model.metaData.disableLinking, o_tdb_pivot: !!model._getTdbOptions() }</attribute>
         </xpath>
+        <!-- Taux sans dénominateur : tiret au lieu d'une cellule vide -->
+        <xpath expr="//tbody//td[hasclass('o_pivot_cell_value')]/t[@t-if='cell.value !== undefined']" position="after">
+            <div t-elif="cell.measure === '__tdb_ratio'" class="o_value">–</div>
+        </xpath>
     </t>
 
 </templates>
