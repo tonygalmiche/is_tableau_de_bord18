@@ -49,6 +49,7 @@ Fonctionnalités :
             'is_tableau_de_bord18/static/src/js/dashboard_view.js',
             'is_tableau_de_bord18/static/src/js/custom_favorite_item.js',
             'is_tableau_de_bord18/static/src/xml/dashboard_tooltip.xml',
+            'is_tableau_de_bord18/static/src/js/dashboard_tooltip.js',
         ],
     },
   "installable": True,         

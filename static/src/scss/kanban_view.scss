@@ -157,6 +157,17 @@
     padding-right: 0 !important;
 }
 
+/* Zone transparente sur toute la vignette, qui porte l'infobulle (widget tdb_dashboard_tooltip) */
+.o_kanban_dashboard .o_field_tdb_dashboard_tooltip {
+    position: static !important;
+}
+
+.o_tdb_tooltip_zone {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+}
+
 /* Infobulle des vignettes (service d'infobulle d'Odoo) : plus large que l'infobulle standard */
 .o-tooltip.tooltip-inner:has(.o_tdb_tooltip) {
     max-width: 420px;
