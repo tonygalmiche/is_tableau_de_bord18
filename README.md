@@ -317,7 +317,7 @@ Les domaines et contextes des recherches enregistrées sont respectés :
 
 ### Version 0.16 (18.0.2.0.16)
 - **Grille** : tuiles placées en grille CSS (60 colonnes, lignes de 100 px) à leur position (`ligne`, `colonne`), cases vides possibles, tuile sur plusieurs lignes
-- Bouton « Disposer » (gestionnaires) : déplacement des tuiles à la souris (glisser-déposer natif), aimant (colonne calée sur un multiple de la largeur de la tuile ou sur le bord d'une autre tuile), tuiles recouvertes poussées vers le bas, positions enregistrées (`save_grid_positions`)
+- Bouton « Disposer » (gestionnaires) : déplacement des tuiles à la souris (glisser-déposer natif), tuiles recouvertes poussées vers le bas, positions enregistrées (`save_grid_positions`)
 - `width` et `height` inchangés (mêmes valeurs, pas de migration) ; libellés de hauteur en lignes
 - Nouvelle tuile, duplication, import JSON sans position : à la suite des autres ; clés JSON `ligne` et `colonne` facultatives
 - Migration : positions des tuiles existantes calculées en rejouant l'empilement d'avant (affichage inchangé)
