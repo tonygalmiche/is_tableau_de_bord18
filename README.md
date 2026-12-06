@@ -316,6 +316,11 @@ Les domaines et contextes des recherches enregistrées sont respectés :
 
 ## 📝 Notes de version
 
+### Version 0.20 (18.0.2.0.20)
+- **Infobulle des vignettes** (« Mes tableaux de bord ») : infobulle d'Odoo au survol, hors de la vignette ; nom, description entière, contenu (nombre de tuiles par mode), filtres, données (modèles) ; calculée (champ `tooltip_info`), sans saisie
+- Toutes les vignettes ; bandeau de survol des vignettes « image seule » supprimé
+- Sans migration
+
 ### Version 0.19 (18.0.2.0.19)
 - **Import JSON : image du tableau** : clé `image` (texte SVG, ou image en base64) et clé `image_only` (« Afficher uniquement l'image dans la vignette »)
 - Sans migration

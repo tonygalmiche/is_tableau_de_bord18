@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 
 import ast
+import json
 import logging
 import random
 import statistics
@@ -102,6 +103,34 @@ class IsTableauDeBord(models.Model):
     color = fields.Integer('Couleur', default=lambda self: random.randint(1, 11))
     image = fields.Binary('Image', attachment=True)
     image_only = fields.Boolean('Afficher uniquement l\'image dans la vignette', default=False)
+    tooltip_info = fields.Char('Infobulle de la vignette', compute='_compute_tooltip_info')
+
+    # Contenu de l'infobulle : (mode d'affichage, singulier, pluriel), dans cet ordre
+    TOOLTIP_MODES = [
+        ('kpi', 'indicateur', 'indicateurs'),
+        ('graph', 'graphique', 'graphiques'),
+        ('pivot', 'tableau croisé', 'tableaux croisés'),
+        ('list', 'liste', 'listes'),
+        ('kanban', 'kanban', 'kanbans'),
+    ]
+
+    @api.depends('name', 'description', 'line_ids.display_mode', 'line_ids.model_id', 'filter_def_ids.name')
+    def _compute_tooltip_info(self):
+        """Infobulle de la vignette (service d'infobulle d'Odoo) : nom, description, contenu, filtres, données"""
+        for record in self:
+            modes = record.line_ids.mapped('display_mode')
+            content = []
+            for mode, singular, plural in self.TOOLTIP_MODES:
+                count = modes.count(mode)
+                if count:
+                    content.append('%s %s' % (count, singular if count == 1 else plural))
+            record.tooltip_info = json.dumps({
+                'name': record.name or '',
+                'description': record.description or '',
+                'content': ' · '.join(content),
+                'filters': ', '.join(record.filter_def_ids.sorted('sequence').mapped('name')),
+                'models': ', '.join(dict.fromkeys(record.line_ids.sorted('sequence').mapped('model_id.name'))),
+            })
 
     def unlink(self):
         """Lignes supprimées avant les filtres : sinon la suppression en cascade des filtres est

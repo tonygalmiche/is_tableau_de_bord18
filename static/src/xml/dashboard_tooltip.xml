@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<templates xml:space="preserve">
+
+    <!-- Infobulle des vignettes de « Mes tableaux de bord » (service d'infobulle d'Odoo,
+         data-tooltip-template / data-tooltip-info) ; données : champ tooltip_info du tableau -->
+    <t t-name="is_tableau_de_bord18.DashboardTooltip">
+        <div class="o_tdb_tooltip">
+            <div class="fw-bold" t-esc="name"/>
+            <div t-if="description" class="o_tdb_tooltip_description" t-esc="description"/>
+            <t t-if="content or filters or models">
+                <hr class="my-1"/>
+                <div t-if="content"><span class="fw-bold">Contenu : </span><t t-esc="content"/></div>
+                <div t-if="filters"><span class="fw-bold">Filtres : </span><t t-esc="filters"/></div>
+                <div t-if="models"><span class="fw-bold">Données : </span><t t-esc="models"/></div>
+            </t>
+        </div>
+    </t>
+
+</templates>

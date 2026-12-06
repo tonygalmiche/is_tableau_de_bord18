@@ -117,43 +117,6 @@
             display: block;
         }
 
-        /* Info bulle avec le titre / la description, affichée au survol */
-        .o_dashboard_image_tooltip {
-            position: absolute;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            padding: 16px 16px 14px;
-            background: rgba(240, 240, 240, 0.97);
-            border-top: 1px solid rgba(0, 0, 0, 0.15);
-            box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.15);
-            color: #212529;
-            border-radius: 0 0 10px 10px;
-            opacity: 0;
-            transform: translateY(6px);
-            transition: opacity 0.2s ease, transform 0.2s ease;
-            pointer-events: none;
-        }
-
-        .o_dashboard_image_tooltip_title {
-            font-weight: bold;
-            font-size: 1rem;
-            line-height: 1.2;
-            color: #212529;
-        }
-
-        .o_dashboard_image_tooltip_description {
-            font-size: 0.8rem;
-            color: #495057;
-            margin-top: 2px;
-            max-height: 3.6em;
-            overflow: hidden;
-        }
-
-        &:hover .o_dashboard_image_tooltip {
-            opacity: 1;
-            transform: translateY(0);
-        }
     }
 
     /* Ajustement pour les éléments internes avec fond foncé */
@@ -192,4 +155,23 @@
 .o_kanban_dashboard_tile .o_kanban_record .row > [class*="col-"] {
     padding-left: 0 !important;
     padding-right: 0 !important;
+}
+
+/* Infobulle des vignettes (service d'infobulle d'Odoo) : plus large que l'infobulle standard */
+.o-tooltip.tooltip-inner:has(.o_tdb_tooltip) {
+    max-width: 420px;
+}
+
+.o_tdb_tooltip {
+    min-width: 260px;
+    font-size: 0.85rem;
+
+    .o_tdb_tooltip_description {
+        white-space: pre-line;
+    }
+
+    hr {
+        border-color: currentColor;
+        opacity: 0.4;
+    }
 }
