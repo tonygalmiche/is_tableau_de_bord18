@@ -170,6 +170,27 @@
                     <group invisible="display_mode != 'kanban'" string="Options du Kanban">
                         <field name="kanban_ungroup" help="Si coché, la vue Kanban s'affiche à plat (sans colonnes), même si le filtre enregistré contient un regroupement."/>
                     </group>
+                    <group invisible="display_mode != 'kpi'">
+                        <group string="Mesure">
+                            <field name="measure_type"/>
+                            <field name="measure_field_id" options="{'no_create': True, 'no_open': True}" invisible="measure_type != 'sum'"/>
+                            <field name="graph_aggregator" invisible="measure_type != 'sum'"/>
+                            <field name="numerator_field_ids" widget="many2many_tags" options="{'no_create': True}" invisible="measure_type != 'ratio'"/>
+                            <field name="denominator_field_ids" widget="many2many_tags" options="{'no_create': True}" invisible="measure_type != 'ratio'"/>
+                        </group>
+                        <group string="Texte">
+                            <field name="kpi_text" placeholder="{count} pistes"/>
+                            <field name="show_record_count" invisible="kpi_text"/>
+                        </group>
+                    </group>
+                    <group invisible="display_mode != 'kpi'" string="Couleur selon la valeur">
+                        <field name="range_ids" nolabel="1" colspan="2">
+                            <list editable="bottom">
+                                <field name="value_from" placeholder="vide = en dessous"/>
+                                <field name="color" widget="color"/>
+                            </list>
+                        </field>
+                    </group>
                     <group invisible="display_mode not in ('list', 'kanban')">
                         <field name="field_ids">
                             <list editable="bottom" limit="500">

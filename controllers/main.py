@@ -415,6 +415,8 @@ class TableauDeBordController(http.Controller):
             view_type = self._get_view_type_from_context(ctx)
 
             model = model.with_context(ctx)
+            if view_type == 'kpi':
+                return clean_for_json(line._get_kpi_data(domain))
             if view_type == 'graph':
                 return self._get_graph_view_data(model, domain, ctx, line)
             elif view_type == 'pivot':
@@ -433,6 +435,8 @@ class TableauDeBordController(http.Controller):
         # Priorité 1: display_mode explicite (depuis la ligne du tableau de bord)
         if 'search_default_view_type' in context:
             view_type = context.get('search_default_view_type', '')
+            if view_type == 'kpi':
+                return 'kpi'
             if 'graph' in view_type:
                 return 'graph'
             if 'pivot' in view_type:

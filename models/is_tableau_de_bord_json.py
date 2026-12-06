@@ -25,7 +25,7 @@ LINE_KEYS = [
     'measure_type', 'groupby_period_1', 'groupby_period_2',
     'pivot_row_groupby', 'pivot_col_groupby', 'pivot_measure',
     'pivot_sort_by', 'pivot_sort_order', 'pivot_show_row_totals', 'pivot_show_col_totals',
-    'limit', 'list_groupby',
+    'limit', 'list_groupby', 'kpi_text',
 ]
 
 # Réglages de la ligne qui désignent des champs du modèle par leur nom (clé JSON -> champ de la ligne)
@@ -162,8 +162,22 @@ class IsTableauDeBord(models.Model):
                 if lf.get('field') not in model._fields:
                     errors.append(_("%s : champ %s inconnu (filtres)") % (label, lf.get('field')))
 
+            # Couleur selon la valeur (Indicateur) : [{"from": 30, "color": "#F2A65A"}, …], "from" absent = vide
+            if 'ranges' in line and 'range_ids' in line_model._fields:
+                ranges = line['ranges'] if isinstance(line['ranges'], list) else None
+                if ranges is None or any(not isinstance(r, dict) or not r.get('color') for r in ranges):
+                    errors.append(_("%s : ranges invalide (liste de {from, color})") % label)
+                else:
+                    for r in ranges:
+                        if r.get('from') is not None and not isinstance(r['from'], (int, float)):
+                            errors.append(_("%s : ranges, from %s n'est pas un nombre") % (label, r['from']))
+
             for key in line:
                 if key in LINE_OTHER_KEYS:
+                    continue
+                if key == 'ranges':
+                    if 'range_ids' not in line_model._fields:
+                        ignored.append('%s : %s' % (label, key))
                     continue
                 if key in LINE_FIELD_KEYS:
                     if LINE_FIELD_KEYS[key] not in line_model._fields:
@@ -254,6 +268,11 @@ class IsTableauDeBord(models.Model):
                 line_vals['field_ids'] = [
                     (0, 0, dict({k: f[k] for k in FIELD_KEYS if k in f}, sequence=(j + 1) * 10))
                     for j, f in enumerate(line['fields'])
+                ]
+            if line.get('ranges') and 'range_ids' in line_model._fields:
+                line_vals['range_ids'] = [
+                    (0, 0, {'value_from': '' if r.get('from') is None else str(r['from']), 'color': r['color']})
+                    for r in line['ranges']
                 ]
             line_vals['line_filter_ids'] = [
                 (0, 0, {

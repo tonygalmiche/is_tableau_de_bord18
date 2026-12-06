@@ -48,6 +48,13 @@ Le module **is_tableau_de_bord18** est un module développé par InfoSaône perm
   - ligne des mesures masquée si « Afficher le titre des données » est décoché
 - Barre de boutons de la vue masquée dans la tuile (disponible en plein écran)
 
+#### 🔢 Mode Indicateur
+- **Un chiffre en gros** pour toute la tuile (hauteur « Indicateur (100px) ») : Compteur, Somme (avec l'agrégateur de la ligne : somme, moyenne, minimum, maximum) ou Taux, sur le domaine de la ligne et les filtres du tableau
+- Format : € pour un champ monétaire (« 4,72 M€ » au-delà du million), % pour un Taux, séparateur des milliers
+- **Texte sous le chiffre** (facultatif) avec variables `{count}`, `{value}`, `{numerator}`, `{denominator}` ; vide : « N enregistrements » si « Afficher le nombre d'enregistrements » est coché
+- **Couleur selon la valeur** : plages « À partir de » / couleur (vide = sous la première valeur), chiffre en couleur
+- Clic : plein écran en liste des enregistrements
+
 #### 🗂️ Mode Kanban
 - **Rendu natif Odoo** : la tuile monte la vraie vue Kanban du modèle cible (même composant que celui utilisé nativement dans l'application), avec un rendu strictement identique à la vue kanban standard (cartes, couleurs, images, widgets, tags...)
 - **Ouverture de fiche** : cliquer sur une carte ouvre directement l'enregistrement, comme dans une vue kanban normale
@@ -316,6 +323,12 @@ Les domaines et contextes des recherches enregistrées sont respectés :
 - Consultez la console JavaScript du navigateur
 
 ## 📝 Notes de version
+
+### Version 0.14 (18.0.2.0.14)
+- **Mode Indicateur** (D1, `display_mode` = `kpi`) : un chiffre (Compteur, Somme avec agrégateur, Taux) calculé par un seul `_read_group` sans regroupement, texte sous le chiffre avec variables (`kpi_text`), couleur selon la valeur par plages (nouveau modèle `is.tableau.de.bord.line.range`), clic vers la liste
+- Hauteur « Indicateur (100px) »
+- Import JSON : clés `kpi_text` et `ranges` (liste de `{from, color}`)
+- Sans migration ; tableaux existants inchangés
 
 ### Version 0.13 (18.0.2.0.13)
 - **Graphique en vraie vue Odoo** (V2) : vue graphique d'Odoo montée dans la tuile (même principe que le Kanban et le tableau croisé), tuile et plein écran identiques

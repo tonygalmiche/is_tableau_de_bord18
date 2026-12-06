@@ -6,6 +6,7 @@ import { FormController } from "@web/views/form/form_controller";
 import { rpc } from "@web/core/network/rpc";
 import { useService } from "@web/core/utils/hooks";
 import { mountComponent } from "@web/env";
+import { formatFloat } from "@web/core/utils/numbers";
 import { View } from "@web/views/view";
 
 // Composant minimal qui monte une vraie vue Odoo du modèle cible (Kanban, graphique ou tableau croisé) :
@@ -620,6 +621,9 @@ export class DashboardFormController extends FormController {
             case 'kanban':
                 this.renderKanbanData(lineId, container, data);
                 break;
+            case 'kpi':
+                this.renderKpiData(container, data);
+                break;
             default:
                 this.renderError(lineId, "Type de données non supporté: " + data.type);
         }
@@ -679,6 +683,78 @@ export class DashboardFormController extends FormController {
             const label = data.type === 'graph' ? "du graphique" : "du tableau croisé";
             this.renderError(lineId, `Erreur lors de l'affichage ${label}: ` + error.message);
         }
+    }
+
+    // Indicateur : un chiffre en gros, texte dessous, couleur selon la valeur ; clic = plein écran en liste
+    renderKpiData(container, data) {
+        const value = this.formatKpiValue(data);
+        const integer = (number) => formatFloat(number || 0, { digits: [16, 0] });
+        const decimal = (number) => formatFloat(number || 0, { trailingZeros: false });
+        let text = data.text || '';
+        if (text) {
+            text = text
+                .replaceAll('{count}', integer(data.count))
+                .replaceAll('{value}', value)
+                .replaceAll('{numerator}', decimal(data.numerator))
+                .replaceAll('{denominator}', decimal(data.denominator));
+        } else if (data.show_count) {
+            text = `${integer(data.count)} ${data.count === 1 ? 'enregistrement' : 'enregistrements'}`;
+        }
+
+        // Plages triées par valeur (vide en premier) : la dernière dont le début est atteint
+        let color = null;
+        if (data.value !== null && data.value !== undefined) {
+            for (const range of data.ranges || []) {
+                if (range.from === null || data.value >= range.from) {
+                    color = range.color;
+                }
+            }
+        }
+
+        container.innerHTML = '';
+        container.className = "dashboard-item h-100 o_kpi_dashboard_tile";
+        container.title = "Ouvrir la liste des enregistrements";
+        const valueEl = document.createElement('div');
+        valueEl.className = 'o_kpi_value';
+        valueEl.textContent = value;
+        if (color) {
+            valueEl.style.color = color;
+        }
+        container.appendChild(valueEl);
+        if (text) {
+            const textEl = document.createElement('div');
+            textEl.className = 'o_kpi_text text-muted';
+            textEl.textContent = text;
+            container.appendChild(textEl);
+        }
+        container.onclick = () => this.openFilterFullScreen(data.line_id);
+    }
+
+    formatKpiValue(data) {
+        const value = data.value;
+        if (value === null || value === undefined) {
+            return '–';
+        }
+        if (data.kind === 'ratio') {
+            return `${formatFloat(value, { digits: [16, 1], trailingZeros: false })} %`;
+        }
+        let text;
+        const million = Math.abs(value) >= 1000000;
+        if (million) {
+            text = `${formatFloat(value / 1000000, { digits: [16, 2] })} M`;
+        } else if (data.kind === 'float' && Math.abs(value) < 100) {
+            text = formatFloat(value, { digits: [16, 1], trailingZeros: false });
+        } else {
+            text = formatFloat(Math.round(value), { digits: [16, 0] });
+        }
+        if (data.kind === 'monetary' && data.currency) {
+            const { symbol, position } = data.currency;
+            if (position === 'before') {
+                return `${symbol} ${text}`;
+            }
+            return million ? `${text}${symbol}` : `${text} ${symbol}`;
+        }
+        return text;
     }
 
     openKanbanRecord(resModel, resId) {
@@ -958,6 +1034,18 @@ registry.category("views").add("form", {
         async renderKanbanData(lineId, container, data) {
             if (this.isDashboard()) {
                 return DashboardFormController.prototype.renderKanbanData.call(this, lineId, container, data);
+            }
+        }
+
+        renderKpiData(container, data) {
+            if (this.isDashboard()) {
+                return DashboardFormController.prototype.renderKpiData.call(this, container, data);
+            }
+        }
+
+        formatKpiValue(data) {
+            if (this.isDashboard()) {
+                return DashboardFormController.prototype.formatKpiValue.call(this, data);
             }
         }
 

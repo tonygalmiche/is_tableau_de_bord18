@@ -6,6 +6,7 @@ import random
 from datetime import date, timedelta
 from dateutil.relativedelta import relativedelta
 from odoo import models, fields, api
+from odoo.exceptions import ValidationError
 from odoo.tools.safe_eval import safe_eval, datetime as safe_datetime, time as safe_time
 
 _logger = logging.getLogger(__name__)
@@ -235,6 +236,7 @@ class IsTableauDeBordLine(models.Model):
     ], string='Largeur', default='6')
     
     height = fields.Selection([
+        ('100', 'Indicateur (100px)'),
         ('200', 'Très petit (200px)'),
         ('300', 'Petit (300px)'),
         ('400', 'Moyen (400px)'),
@@ -248,7 +250,21 @@ class IsTableauDeBordLine(models.Model):
         ('graph', 'Graphique'),
         ('pivot', 'Tableau croisé'),
         ('kanban', 'Kanban'),
+        ('kpi', 'Indicateur'),
     ], string='Mode d\'affichage', default='graph')
+
+    # Mode Indicateur : texte sous le chiffre et couleur selon la valeur
+    kpi_text = fields.Char(
+        'Texte sous le chiffre',
+        help="Variables : {count} (nombre d'enregistrements), {value} (chiffre affiché en gros), "
+             "{numerator} et {denominator} (sommes d'un Taux). Ex. : « {count} pistes ». "
+             "Vide : « N enregistrements » si « Afficher le nombre d'enregistrements » est coché.",
+    )
+    range_ids = fields.One2many(
+        'is.tableau.de.bord.line.range', 'line_id', copy=True, string='Couleur selon la valeur',
+        help="Chaque plage va de sa valeur à la valeur de la plage suivante ; "
+             "« À partir de » vide : tout ce qui est sous la première valeur.",
+    )
 
     kanban_ungroup = fields.Boolean(
         'Kanban sans regroupement',
@@ -838,10 +854,66 @@ class IsTableauDeBordLine(models.Model):
             },
         }
 
+    def _get_kpi_data(self, domain):
+        """Valeurs de l'indicateur sur le domaine (un seul _read_group sans regroupement) :
+        mesure (Compteur, Somme avec l'agrégateur de la ligne, Taux), nombre d'enregistrements,
+        sommes du Taux, texte et plages de couleur. Mise en forme côté client."""
+        self.ensure_one()
+        model = self.env[self.model_id.model]
+        measure_type = self.measure_type or 'count'
+        aggregates = ['__count']
+        field = False
+        names = []
+        if measure_type == 'sum':
+            field = self.measure_field_id.name or self.graph_measure
+            if field not in model._fields:
+                field = False
+        if measure_type == 'ratio':
+            names = list(dict.fromkeys(self.numerator_field_ids.mapped('name') + self.denominator_field_ids.mapped('name')))
+            aggregates += ['%s:sum' % name for name in names]
+        elif field:
+            aggregator = self.graph_aggregator if self.graph_aggregator in ('sum', 'avg', 'min', 'max') else 'sum'
+            aggregates.append('%s:%s' % (field, aggregator))
+        row = model._read_group(domain, [], aggregates)[0]
+        count = row[0]
+        data = {
+            'type': 'kpi',
+            'line_id': self.id,
+            'count': count,
+            'numerator': None,
+            'denominator': None,
+            'text': self.kpi_text or '',
+            'show_count': self.show_record_count,
+            'ranges': [
+                {'from': r._get_value_from(), 'color': r.color}
+                for r in self.range_ids.sorted(lambda r: (r._get_value_from() is not None, r._get_value_from() or 0))
+            ],
+        }
+        if measure_type == 'ratio':
+            sums = dict(zip(names, (value or 0 for value in row[1:])))
+            numerator = sum(sums[n] for n in self.numerator_field_ids.mapped('name'))
+            denominator = sum(sums[n] for n in self.denominator_field_ids.mapped('name'))
+            data.update(kind='ratio', numerator=numerator, denominator=denominator,
+                        value=round(100.0 * numerator / denominator, 1) if denominator else None)
+        elif field:
+            ftype = model._fields[field].type
+            aggregator = aggregates[-1].split(':')[1]
+            kind = 'monetary' if ftype == 'monetary' else ('integer' if ftype == 'integer' and aggregator != 'avg' else 'float')
+            value = row[1]
+            if value is None and aggregator == 'sum':
+                value = 0
+            data.update(kind=kind, value=value)
+            if kind == 'monetary':
+                currency = self.env.company.currency_id
+                data['currency'] = {'symbol': currency.symbol, 'position': currency.position}
+        else:
+            data.update(kind='integer', value=count)
+        return data
+
     def _get_fullscreen_views(self):
         """Vues et mode de la vue plein écran selon le mode d'affichage de la ligne"""
         self.ensure_one()
-        if self.display_mode == 'list':
+        if self.display_mode in ('list', 'kpi'):
             return [[False, 'list'], [False, 'form']], 'list,form'
         if self.display_mode == 'graph':
             return [[False, 'graph'], [False, 'list'], [False, 'form']], 'graph,list,form'
@@ -980,6 +1052,34 @@ class IsTableauDeBordLineField(models.Model):
                     record.field_label = record.field_name
             except Exception:
                 record.field_label = record.field_name
+
+
+class IsTableauDeBordLineRange(models.Model):
+    _name = 'is.tableau.de.bord.line.range'
+    _description = 'Plage de couleur d\'un indicateur du tableau de bord'
+    _order = 'line_id, id'
+
+    line_id = fields.Many2one('is.tableau.de.bord.line', string='Ligne', required=True, ondelete='cascade')
+    # Texte et non décimal : « vide » (tout ce qui est sous la première valeur) distinct de 0
+    value_from = fields.Char('À partir de', help="Vide : tout ce qui est sous la première valeur")
+    color = fields.Char('Couleur', required=True, default='#E85D6F')
+
+    def _get_value_from(self):
+        """Valeur de début en nombre (None si vide) ; « 1 000,5 » accepté"""
+        self.ensure_one()
+        text = (self.value_from or '').replace(' ', '').replace('\xa0', '').replace(' ', '').replace(',', '.')
+        return float(text) if text else None
+
+    @api.constrains('value_from', 'line_id')
+    def _check_value_from(self):
+        for record in self:
+            try:
+                record._get_value_from()
+            except ValueError:
+                raise ValidationError("Plage de couleur : « %s » n'est pas un nombre" % record.value_from)
+            empty = record.line_id.range_ids.filtered(lambda r: not (r.value_from or '').strip())
+            if len(empty) > 1:
+                raise ValidationError("Plages de couleur : une seule plage sans valeur « À partir de »")
 
 
 class IsTableauDeBordFilterDef(models.Model):

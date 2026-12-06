@@ -139,6 +139,32 @@
     padding: 4px 8px !important;
 }
 
+/* Indicateur : un chiffre en gros, texte dessous ; clic = liste des enregistrements */
+.o_kpi_dashboard_tile {
+    min-height: 0 !important;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    padding: 4px 8px;
+    cursor: pointer;
+}
+
+.o_kpi_dashboard_tile .o_kpi_value {
+    font-size: 2rem;
+    font-weight: 600;
+    line-height: 1.1;
+    white-space: nowrap;
+}
+
+.o_kpi_dashboard_tile .o_kpi_text {
+    font-size: 0.8rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+}
+
 /* Masque les bandeaux statistiques que certains modules ajoutent au-dessus des vraies
    vues Kanban via un js_class dédié (le SearchPanel standard est déjà masqué côté JS
    via display.searchPanel). Ajouter ici la classe de chaque nouveau bandeau rencontré. */
