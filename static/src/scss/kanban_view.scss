@@ -157,6 +157,12 @@
     padding-right: 0 !important;
 }
 
+/* Infobulle de la barre entière (D5) : ligne du segment survolé */
+.o_graph_custom_tooltip tr.o_tdb_tooltip_active td {
+    background-color: #e9ecef;
+    font-weight: bold;
+}
+
 /* Zone transparente sur toute la vignette, qui porte l'infobulle (widget tdb_dashboard_tooltip) */
 .o_kanban_dashboard .o_field_tdb_dashboard_tooltip {
     position: static !important;

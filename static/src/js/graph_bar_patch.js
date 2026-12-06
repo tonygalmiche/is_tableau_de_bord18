@@ -43,12 +43,15 @@ patch(GraphRenderer.prototype, {
             .filter((point) => data.datasets[point.datasetIndex])
             .sort((a, b) => a.datasetIndex - b.datasetIndex);
         const items = [];
+        // Série de chaque ligne de l'infobulle (null : période, total), pour surligner le segment survolé
+        const rows = [];
         const first = data.datasets[points[0].datasetIndex];
         items.push({
             label: (first.trueLabels && first.trueLabels[index]) || "",
             value: "",
             boxColor: "transparent",
         });
+        rows.push(null);
         let total = 0;
         for (const point of points) {
             const dataset = data.datasets[point.datasetIndex];
@@ -62,14 +65,48 @@ patch(GraphRenderer.prototype, {
                 value: this.formatValue(value, allIntegers, widget),
                 boxColor: dataset.backgroundColor,
             });
+            rows.push(point.datasetIndex);
         }
         items.push({ label: _t("Total"), value: this.formatValue(total, allIntegers, widget), boxColor: "transparent" });
+        rows.push(null);
+        this._tdbTooltipRows = rows;
         return items;
+    },
+
+    customTooltip() {
+        this._tdbTooltipRows = null;
+        super.customTooltip(...arguments);
+        this._tdbHighlightRow();
+    },
+
+    // Ligne du segment survolé sur fond gris (l'infobulle n'est pas redessinée d'un segment à l'autre
+    // de la même barre : appelé aussi au survol)
+    _tdbHighlightRow() {
+        const rows = this._tdbTooltipRows;
+        if (!this.tooltip || !rows) {
+            return;
+        }
+        this.tooltip.querySelectorAll("tbody tr").forEach((tr, index) => {
+            const active = rows[index] !== null && rows[index] !== undefined && rows[index] === this._tdbHoveredDataset;
+            tr.classList.toggle("o_tdb_tooltip_active", active);
+        });
     },
 
     // D6 : total au-dessus de chaque barre (ou de chaque pile)
     getChartConfig() {
         const config = super.getChartConfig(...arguments);
+        if (this._tdbStackedTooltip()) {
+            // D5 : segment survolé (appelé avant la mise à jour de l'infobulle par Chart.js)
+            const onHover = config.options.onHover;
+            config.options.onHover = (event, elements, chart) => {
+                const [element] = chart.getElementsAtEventForMode(event, "nearest", { intersect: true }, false);
+                this._tdbHoveredDataset = element ? element.datasetIndex : null;
+                this._tdbHighlightRow();
+                if (onHover) {
+                    onHover(event, elements, chart);
+                }
+            };
+        }
         const options = this.model._getTdbOptions && this.model._getTdbOptions();
         if (options && options.show_totals && config.type === "bar") {
             config.plugins = [...(config.plugins || []), this._tdbTotalsPlugin()];
