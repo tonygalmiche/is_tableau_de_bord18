@@ -1,0 +1,122 @@
+/** @odoo-module **/
+
+// Barres de la vue graphique d'Odoo (D5, D6).
+//   D5 (toutes les vues graphiques, sans option) : barres empilées avec plusieurs séries, infobulle de toute
+//      la barre : période, valeur de chaque série (ordre des séries, séries à 0 masquées), total.
+//   D6 (option de la ligne « Afficher les totaux », clé de contexte is_tdb_graph.show_totals) :
+//      total de chaque barre au-dessus (barres empilées : total de la pile), au format de la vue.
+
+import { patch } from "@web/core/utils/patch";
+import { _t } from "@web/core/l10n/translation";
+import { GraphRenderer } from "@web/views/graph/graph_renderer";
+
+// Marge au-dessus du graphique pour le total de la plus haute barre (D6)
+const TOTALS_PADDING = 26;
+
+patch(GraphRenderer.prototype, {
+    // D5 : barres empilées avec au moins 2 séries
+    _tdbStackedTooltip() {
+        const { mode, stacked } = this.model.metaData;
+        const datasets = (this.model.data && this.model.data.datasets) || [];
+        return mode === "bar" && stacked && datasets.length > 1;
+    },
+
+    getTooltipOptions() {
+        const tooltipOptions = super.getTooltipOptions(...arguments);
+        if (this._tdbStackedTooltip()) {
+            // Toute la barre survolée (comme les courbes d'Odoo), seulement au survol d'une barre
+            tooltipOptions.mode = "index";
+            tooltipOptions.intersect = true;
+        }
+        return tooltipOptions;
+    },
+
+    getTooltipItems(data, metaData, tooltipModel) {
+        if (!this._tdbStackedTooltip() || tooltipModel.dataPoints.length < 2) {
+            return super.getTooltipItems(...arguments);
+        }
+        const { allIntegers, fieldAttrs, measure } = metaData;
+        const widget = fieldAttrs[measure] && fieldAttrs[measure].widget;
+        const index = tooltipModel.dataPoints[0].dataIndex;
+        // Séries de la barre dans l'ordre des séries (sans la courbe de la somme d'Odoo)
+        const points = tooltipModel.dataPoints
+            .filter((point) => data.datasets[point.datasetIndex])
+            .sort((a, b) => a.datasetIndex - b.datasetIndex);
+        const items = [];
+        const first = data.datasets[points[0].datasetIndex];
+        items.push({
+            label: (first.trueLabels && first.trueLabels[index]) || "",
+            value: "",
+            boxColor: "transparent",
+        });
+        let total = 0;
+        for (const point of points) {
+            const dataset = data.datasets[point.datasetIndex];
+            const value = dataset.data[index] || 0;
+            total += value;
+            if (!value) {
+                continue;
+            }
+            items.push({
+                label: dataset.label,
+                value: this.formatValue(value, allIntegers, widget),
+                boxColor: dataset.backgroundColor,
+            });
+        }
+        items.push({ label: _t("Total"), value: this.formatValue(total, allIntegers, widget), boxColor: "transparent" });
+        return items;
+    },
+
+    // D6 : total au-dessus de chaque barre (ou de chaque pile)
+    getChartConfig() {
+        const config = super.getChartConfig(...arguments);
+        const options = this.model._getTdbOptions && this.model._getTdbOptions();
+        if (options && options.show_totals && config.type === "bar") {
+            config.plugins = [...(config.plugins || []), this._tdbTotalsPlugin()];
+            const layout = config.options.layout || {};
+            const padding = typeof layout.padding === "object" ? layout.padding : {};
+            config.options.layout = { ...layout, padding: { ...padding, top: TOTALS_PADDING } };
+        }
+        return config;
+    },
+
+    _tdbTotalsPlugin() {
+        const renderer = this;
+        return {
+            id: "tdbBarTotals",
+            afterDatasetsDraw(chart) {
+                const { allIntegers, fieldAttrs, measure, stacked } = renderer.model.metaData;
+                const widget = fieldAttrs[measure] && fieldAttrs[measure].widget;
+                // Barres visibles, regroupées par pile (barres non empilées : une pile par barre)
+                const stacks = new Map();
+                chart.data.datasets.forEach((dataset, datasetIndex) => {
+                    const meta = chart.getDatasetMeta(datasetIndex);
+                    if (meta.type !== "bar" || !chart.isDatasetVisible(datasetIndex)) {
+                        return;
+                    }
+                    meta.data.forEach((bar, index) => {
+                        const key = stacked ? `${dataset.stack || ""}|${index}` : `${datasetIndex}|${index}`;
+                        const stack = stacks.get(key) || { total: 0, x: bar.x, top: Infinity };
+                        stack.total += dataset.data[index] || 0;
+                        stack.top = Math.min(stack.top, bar.y, bar.base);
+                        stacks.set(key, stack);
+                    });
+                });
+                const { ctx } = chart;
+                const ticks = chart.scales.y && chart.scales.y.options.ticks;
+                ctx.save();
+                ctx.font = `bold 11px ${(ticks && ticks.font && ticks.font.family) || "sans-serif"}`;
+                ctx.fillStyle = (ticks && ticks.color) || "#495057";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "bottom";
+                for (const { total, x, top } of stacks.values()) {
+                    if (total) {
+                        // Au-dessus du point de la courbe de la somme d'Odoo (barres empilées)
+                        ctx.fillText(renderer.formatValue(total, allIntegers, widget), x, top - 8);
+                    }
+                }
+                ctx.restore();
+            },
+        };
+    },
+});

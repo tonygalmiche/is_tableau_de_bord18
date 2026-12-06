@@ -397,6 +397,9 @@ class IsTableauDeBordLine(models.Model):
     groupby_period_2 = fields.Selection(GROUPBY_PERIOD_SELECTION, string='Granularité 2', default='month')
 
     graph_show_legend = fields.Boolean('Afficher la légende', default=True, help='Afficher ou masquer la légende du graphique')
+    graph_show_totals = fields.Boolean(
+        'Afficher les totaux', default=False,
+        help='Graphique en barres : total de chaque barre au-dessus (barres empilées : total de la pile)')
     show_data_title = fields.Boolean('Afficher le titre des données', default=True, help='Afficher ou masquer le titre du graphique/pivot (ex: "Somme de Total HT" ou "Mesure: Montant")')
     show_record_count = fields.Boolean('Afficher le nombre d\'enregistrements', default=True, help='Afficher ou masquer le compteur d\'enregistrements en bas de liste')
 
@@ -928,6 +931,7 @@ class IsTableauDeBordLine(models.Model):
                 'sort_order': self.pivot_sort_order or 'asc',
                 'limit': self.limit or 0,
                 'hide_legend': not self.graph_show_legend,
+                'show_totals': self.graph_show_totals,
                 'ratio': {
                     'numerator': self.numerator_field_ids.mapped('name'),
                     'denominator': self.denominator_field_ids.mapped('name'),

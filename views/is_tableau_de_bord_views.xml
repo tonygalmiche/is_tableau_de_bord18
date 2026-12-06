@@ -127,6 +127,7 @@
                         <group>
                             <field name="graph_chart_type"/>
                             <field name="graph_show_legend"/>
+                            <field name="graph_show_totals" invisible="graph_chart_type not in ('bar', False)"/>
                             <field name="show_data_title"/>
                             <field name="pivot_sort_by"/>
                             <field name="pivot_sort_order"/>
@@ -265,6 +266,7 @@
                                 <field name="graph_measure"/>
                                 <field name="graph_groupbys"/>
                                 <field name="graph_show_legend"/>
+                                <field name="graph_show_totals"/>
                                 <field name="show_data_title"/>
                                 <field name="pivot_row_groupby"/>
                                 <field name="pivot_col_groupby"/>
