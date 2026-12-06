@@ -172,18 +172,61 @@
     display: none !important;
 }
 
-/* Classe pour 5 colonnes (20% chacune) */
-.col-md-20 {
-    flex: 0 0 20%;
-    max-width: 20%;
+/* Grille des tuiles : 60 colonnes, lignes de 100 px, écart de 8 px (constantes GRID_* du JS) */
+.o_tdb_grid {
+    display: grid;
+    grid-template-columns: repeat(60, minmax(0, 1fr));
+    grid-auto-rows: 100px;
+    gap: 8px;
+    margin-top: 0.5rem;  /* marge et non padding : coordonnées de la souris = coordonnées de la grille */
 }
 
-/* Réduction des marges entre les graphiques */
-.o_dashboard_view .row > [class*="col-"] {
-    margin-bottom: 0 !important;
-    padding-left: 0.25rem;
-    padding-right: 0.25rem;
-    padding-top: 0.5rem !important;
+.o_tdb_tile {
+    min-width: 0;
+    min-height: 0;
+}
+
+.o_tdb_tile > .card > .card-body {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: auto;
+}
+
+/* Disposer : quadrillage, tuiles déplaçables, contenu inactif */
+.o_tdb_grid.o_tdb_arranging {
+    background-image:
+        linear-gradient(to right, rgba(113, 75, 103, 0.15) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(113, 75, 103, 0.15) 1px, transparent 1px);
+    background-size: calc((100% + 8px) / 60) 108px;
+}
+
+.o_tdb_arranging .o_tdb_tile {
+    cursor: move;
+}
+
+.o_tdb_arranging .o_tdb_tile .card {
+    outline: 1px dashed #714B67;
+}
+
+.o_tdb_arranging .o_tdb_tile .card-body,
+.o_tdb_arranging .o_tdb_line_actions {
+    pointer-events: none;
+}
+
+.o_tdb_arranging .o_tdb_line_actions {
+    visibility: hidden;
+}
+
+.o_tdb_tile.o_tdb_dragging {
+    opacity: 0.4;
+}
+
+.o_tdb_drop_marker {
+    border: 2px dashed #714B67;
+    border-radius: 4px;
+    background: rgba(113, 75, 103, 0.08);
+    pointer-events: none;
+    z-index: 1;
 }
 
 /* Titre de graphique sans retour à la ligne */
@@ -341,18 +384,20 @@
         padding: 0;
     }
     
-    .col-md-12,
-    .col-md-6,
-    .col-md-4,
-    .col-md-3,
-    .col-md-20,
-    .col-md-2 {
-        padding-left: 5px;
-        padding-right: 5px;
-        flex: 0 0 100%;
-        max-width: 100%;
+    /* Petit écran : tuiles les unes sous les autres (ordre du DOM = ligne, colonne), hauteur gardée */
+    .o_tdb_grid {
+        display: flex;
+        flex-direction: column;
     }
-    
+
+    .o_tdb_tile {
+        height: calc(var(--tdb-rows) * 108px - 8px);
+    }
+
+    #tdb_arrange_btn {
+        display: none;
+    }
+
     .dashboard-item {
         min-height: 150px;
     }

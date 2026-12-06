@@ -255,6 +255,8 @@
                                 </field>
                                 <field name="width"/>
                                 <field name="height"/>
+                                <field name="ligne"/>
+                                <field name="colonne"/>
                                 <field name="display_mode"/>
                                 <field name="graph_chart_type"/>
                                 <field name="graph_measure"/>

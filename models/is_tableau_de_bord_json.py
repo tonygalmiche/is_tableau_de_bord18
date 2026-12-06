@@ -26,6 +26,7 @@ LINE_KEYS = [
     'pivot_row_groupby', 'pivot_col_groupby', 'pivot_measure',
     'pivot_sort_by', 'pivot_sort_order', 'pivot_show_row_totals', 'pivot_show_col_totals',
     'limit', 'list_groupby', 'kpi_text',
+    'ligne', 'colonne',  # position dans la grille ; absentes : tuile à la suite des autres
 ]
 
 # Réglages de la ligne qui désignent des champs du modèle par leur nom (clé JSON -> champ de la ligne)

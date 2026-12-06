@@ -49,7 +49,7 @@ Le module **is_tableau_de_bord18** est un module développé par InfoSaône perm
 - Barre de boutons de la vue masquée dans la tuile (disponible en plein écran)
 
 #### 🔢 Mode Indicateur
-- **Un chiffre en gros** pour toute la tuile (hauteur « Indicateur (100px) ») : Compteur, Somme (avec l'agrégateur de la ligne : somme, moyenne, minimum, maximum) ou Taux, sur le domaine de la ligne et les filtres du tableau
+- **Un chiffre en gros** pour toute la tuile (hauteur « Indicateur (1 ligne) ») : Compteur, Somme (avec l'agrégateur de la ligne : somme, moyenne, minimum, maximum) ou Taux, sur le domaine de la ligne et les filtres du tableau
 - Format : € pour un champ monétaire (« 4,72 M€ » au-delà du million), % pour un Taux, séparateur des milliers
 - **Texte sous le chiffre** (facultatif) avec variables `{count}`, `{value}`, `{numerator}`, `{denominator}` ; vide : « N enregistrements » si « Afficher le nombre d'enregistrements » est coché
 - **Couleur selon la valeur** : plages « À partir de » / couleur (vide = sous la première valeur), chiffre en couleur
@@ -63,22 +63,13 @@ Le module **is_tableau_de_bord18** est un module développé par InfoSaône perm
 
 ### 4. Personnalisation de l'affichage
 
-#### Dimensions
-- **Largeur** :
-  - Pleine largeur (12/12)
-  - Demi largeur (6/12)
-  - Tiers de largeur (4/12)
-  - Quart de largeur (3/12)
-- **Hauteur** :
-  - Petit : 300px
-  - Moyen : 400px
-  - Grand : 500px
-  - Très grand : 600px
-
-#### Organisation
-- **Séquençage** : Définissez l'ordre d'affichage avec une poignée de glisser-déposer
-- **Mise en page responsive** : Adaptation automatique sur différentes tailles d'écran
-- **Layout en grille** : Système de grille Bootstrap pour un alignement parfait
+#### Grille
+- Grille de 60 colonnes (douzièmes et cinquièmes) et de lignes de 100 px ; cases vides possibles
+- **Largeur** : pleine (60 colonnes), demie (30), tiers (20), quart (15), cinquième (12), sixième (10)
+- **Hauteur** : de 1 à 6 lignes (« Indicateur (1 ligne) » à « Très grand (6 lignes) »), titre compris
+- **Position** (`ligne`, `colonne`) : changée par le bouton « Disposer » (gestionnaires) : tuiles déplacées à la souris, tuiles recouvertes poussées vers le bas, positions communes à tous les utilisateurs
+- Nouvelle tuile (fiche, duplication, import JSON sans position) : à la suite des autres
+- Petit écran : tuiles les unes sous les autres, dans l'ordre ligne, colonne
 
 ### 5. Actions et interactions
 
@@ -323,6 +314,13 @@ Les domaines et contextes des recherches enregistrées sont respectés :
 - Consultez la console JavaScript du navigateur
 
 ## 📝 Notes de version
+
+### Version 0.16 (18.0.2.0.16)
+- **Grille** : tuiles placées en grille CSS (60 colonnes, lignes de 100 px) à leur position (`ligne`, `colonne`), cases vides possibles, tuile sur plusieurs lignes
+- Bouton « Disposer » (gestionnaires) : déplacement des tuiles à la souris (glisser-déposer natif), tuiles recouvertes poussées vers le bas, positions enregistrées (`save_grid_positions`)
+- `width` et `height` inchangés (mêmes valeurs, pas de migration) ; libellés de hauteur en lignes
+- Nouvelle tuile, duplication, import JSON sans position : à la suite des autres ; clés JSON `ligne` et `colonne` facultatives
+- Migration : positions des tuiles existantes calculées en rejouant l'empilement d'avant (affichage inchangé)
 
 ### Version 0.15 (18.0.2.0.15)
 - Boutons plein écran et modifier de la tuile affichés seulement au survol de la tuile (toujours visibles sur écran tactile)

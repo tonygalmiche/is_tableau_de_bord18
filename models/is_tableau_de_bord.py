@@ -67,6 +67,12 @@ def combine_domains_text(*domain_strs):
     return ast.unparse(ast.List(elts=combined, ctx=ast.Load()))
 
 
+# Grille du tableau : 60 colonnes (douzièmes et cinquièmes), lignes de 100 px
+GRID_COLUMNS = 60
+# Largeur de la ligne (valeur du champ width) -> nombre de colonnes de la grille
+GRID_WIDTHS = {'12': 60, '6': 30, '4': 20, '3': 15, '20': 12, '2': 10}
+
+
 def get_domain_eval_context(env):
     """Contexte d'évaluation des domaines (mêmes noms que les favoris et les actions d'Odoo)"""
     return {
@@ -235,14 +241,19 @@ class IsTableauDeBordLine(models.Model):
         ('2', 'Sixième de largeur'),
     ], string='Largeur', default='6')
     
+    # Valeur = hauteur en px ; affichage : valeur ÷ 100 = nombre de lignes de la grille
     height = fields.Selection([
-        ('100', 'Indicateur (100px)'),
-        ('200', 'Très petit (200px)'),
-        ('300', 'Petit (300px)'),
-        ('400', 'Moyen (400px)'),
-        ('500', 'Grand (500px)'),
-        ('600', 'Très grand (600px)'),
+        ('100', 'Indicateur (1 ligne)'),
+        ('200', 'Très petit (2 lignes)'),
+        ('300', 'Petit (3 lignes)'),
+        ('400', 'Moyen (4 lignes)'),
+        ('500', 'Grand (5 lignes)'),
+        ('600', 'Très grand (6 lignes)'),
     ], string='Hauteur', default='400')
+
+    # Position dans la grille (0 = première ligne / colonne), changée par « Disposer »
+    ligne = fields.Integer('Ligne', default=0, help='Ligne de la grille (0 = en haut)')
+    colonne = fields.Integer('Colonne', default=0, help='Colonne de la grille (0 à 59)')
 
     # Overrides d'affichage (facultatifs)
     display_mode = fields.Selection([
@@ -708,10 +719,31 @@ class IsTableauDeBordLine(models.Model):
         except Exception:
             return result
 
+    def _get_grid_size(self):
+        """(largeur, hauteur) en cases de la grille"""
+        self.ensure_one()
+        return GRID_WIDTHS.get(self.width or '6', 30), max(1, int(self.height or 400) // 100)
+
+    @api.model
+    def _get_next_grid_position(self, tableau, width, height):
+        """Position d'une nouvelle tuile : à la suite sur la dernière ligne s'il y a la place, sinon dessous"""
+        rects = [(l.ligne, l.colonne) + l._get_grid_size() for l in tableau.line_ids]
+        if not rects:
+            return 0, 0
+        last = max(r[0] for r in rects)
+        colonne = max(c + w for r, c, w, h in rects if r == last)
+        free = colonne + width <= GRID_COLUMNS and not any(
+            r < last + height and last < r + h and c < colonne + width and colonne < c + w
+            for r, c, w, h in rects)
+        if free:
+            return last, colonne
+        return max(r + h for r, c, w, h in rects), 0
+
     @api.model_create_multi
     def create(self, vals_list):
         """Surcharge create pour compléter avec les valeurs du favori celles qui ne sont pas fournies
-        (les valeurs fournies sont gardées : ligne dupliquée ou modifiée après le choix du favori)"""
+        (les valeurs fournies sont gardées : ligne dupliquée ou modifiée après le choix du favori).
+        Sans position (ligne, colonne) : tuile placée à la suite des autres"""
         for vals in vals_list:
             if vals.get('filter_id'):
                 filter_obj = self.env['ir.filters'].browse(vals['filter_id'])
@@ -722,7 +754,27 @@ class IsTableauDeBordLine(models.Model):
                     if value and key not in vals:
                         vals[key] = value
 
-        return super().create(vals_list)
+        if not any(vals.get('tableau_id') and 'ligne' not in vals and 'colonne' not in vals for vals in vals_list):
+            return super().create(vals_list)
+        # Placement une tuile après l'autre (chaque tuile tient compte des précédentes)
+        records = self.browse()
+        for vals in vals_list:
+            if vals.get('tableau_id') and 'ligne' not in vals and 'colonne' not in vals:
+                tableau = self.env['is.tableau.de.bord'].browse(vals['tableau_id'])
+                width = GRID_WIDTHS.get(str(vals.get('width') or '6'), 30)
+                height = max(1, int(vals.get('height') or 400) // 100)
+                vals['ligne'], vals['colonne'] = self._get_next_grid_position(tableau, width, height)
+            records |= super().create([vals])
+        return records
+
+    @api.model
+    def save_grid_positions(self, positions):
+        """Positions changées par « Disposer » : liste de [id, ligne, colonne]"""
+        for line_id, ligne, colonne in positions:
+            line = self.browse(line_id).exists()
+            if line and (line.ligne, line.colonne) != (ligne, colonne):
+                line.write({'ligne': ligne, 'colonne': colonne})
+        return True
 
     def write(self, vals):
         """Surcharge write pour extraire automatiquement les valeurs du filtre"""
@@ -941,8 +993,9 @@ class IsTableauDeBordLine(models.Model):
     def action_duplicate_line(self):
         """Dupliquer la ligne du tableau de bord"""
         self.ensure_one()
-        # Copier la ligne
-        new_line = self.copy()
+        # Copier la ligne, placée à la suite des autres tuiles
+        ligne, colonne = self._get_next_grid_position(self.tableau_id, *self._get_grid_size())
+        new_line = self.copy({'ligne': ligne, 'colonne': colonne})
         # Modifier le nom pour indiquer que c'est une copie
         new_line.name = f"{self.name} (copie)"
 

@@ -9,6 +9,46 @@ import { mountComponent } from "@web/env";
 import { formatFloat } from "@web/core/utils/numbers";
 import { View } from "@web/views/view";
 
+// Grille du tableau : 60 colonnes (douzièmes et cinquièmes), lignes de 100 px, écart de 8 px
+const GRID_COLUMNS = 60;
+const GRID_ROW = 100;
+const GRID_GAP = 8;
+const GRID_ROW_PITCH = GRID_ROW + GRID_GAP;
+// Largeur de la ligne (valeur du champ width) -> nombre de colonnes (comme GRID_WIDTHS côté Python)
+const GRID_WIDTHS = { 12: 60, 6: 30, 4: 20, 3: 15, 20: 12, 2: 10 };
+
+function tilesOverlap(a, b) {
+    return a.ligne < b.ligne + b.h && b.ligne < a.ligne + a.h && a.colonne < b.colonne + b.w && b.colonne < a.colonne + a.w;
+}
+
+function sortedTiles(tiles) {
+    return [...tiles].sort((a, b) => a.ligne - b.ligne || a.colonne - b.colonne);
+}
+
+// Pas de tuile qui dépasse à droite ni de chevauchement : tuile poussée sous celles qu'elle recouvre.
+// first : tuile placée en priorité (tuile déposée), les autres dans l'ordre ligne, colonne
+function resolveGridLayout(tiles, first = null) {
+    const order = sortedTiles(tiles.filter((t) => t !== first));
+    if (first) {
+        order.unshift(first);
+    }
+    const placed = [];
+    for (const tile of order) {
+        tile.colonne = Math.min(Math.max(0, tile.colonne), GRID_COLUMNS - tile.w);
+        tile.ligne = Math.max(0, tile.ligne);
+        let hits = placed.filter((p) => tilesOverlap(p, tile));
+        while (hits.length) {
+            tile.ligne = Math.max(...hits.map((p) => p.ligne + p.h));
+            hits = placed.filter((p) => tilesOverlap(p, tile));
+        }
+        placed.push(tile);
+    }
+}
+
+function tileStyle(tile) {
+    return `grid-column: ${tile.colonne + 1} / span ${tile.w}; grid-row: ${tile.ligne + 1} / span ${tile.h}; --tdb-rows: ${tile.h};`;
+}
+
 // Composant minimal qui monte une vraie vue Odoo du modèle cible (Kanban, graphique ou tableau croisé) :
 // rendu strictement identique à la vue standard (mêmes templates/widgets).
 // Kanban : clic sur une carte ouvre la fiche via le callback openRecord.
@@ -61,6 +101,7 @@ export class DashboardFormController extends FormController {
     setup() {
         super.setup();
         this.actionService = useService("action");
+        this.notification = useService("notification");
         this.kanbanApps = {};
 
         onMounted(() => {
@@ -395,17 +436,29 @@ export class DashboardFormController extends FormController {
         // Détruire les vues Kanban montées avant de reconstruire le DOM des tuiles
         this.destroyKanbanApps();
 
-        let html = '<div class="row">';
-        
-        for (const lineRecord of record.data.line_ids.records) {
+        // Tuiles de la grille : position et taille en cases, chevauchements résolus (tuile poussée vers le bas)
+        this.gridTiles = record.data.line_ids.records.map((lineRecord) => {
             const line = lineRecord.data;
+            return {
+                lineRecord,
+                serverId: lineRecord.resId || line.id || (line._values && line._values.id) || lineRecord.id,
+                ligne: line.ligne || 0,
+                colonne: line.colonne || 0,
+                savedLigne: line.ligne || 0,
+                savedColonne: line.colonne || 0,
+                w: GRID_WIDTHS[line.width] || 30,
+                h: Math.max(1, Math.floor(parseInt(line.height || 400, 10) / 100) || 4),
+            };
+        });
+        resolveGridLayout(this.gridTiles);
 
-            // Récupérer l'ID serveur de la ligne
-            const serverLineId = lineRecord.resId || line.id || (line._values && line._values.id) || lineRecord.id;
-            
-            const widthCol = parseInt(line.width || 6, 10);
-            const heightPx = parseInt(line.height || 400, 10);
-            
+        let html = '<div class="o_tdb_grid">';
+
+        for (const tile of sortedTiles(this.gridTiles)) {
+            const lineRecord = tile.lineRecord;
+            const line = lineRecord.data;
+            const serverLineId = tile.serverId;
+
             // Boutons d'édition uniquement pour les gestionnaires
             let editButtons = '';
             if (this.isManager) {
@@ -422,7 +475,7 @@ export class DashboardFormController extends FormController {
 
 
             html += `
-                <div class="col-md-${isNaN(widthCol) ? 6 : widthCol} mb-3">
+                <div class="o_tdb_tile" data-tile-id="${lineRecord.id}" style="${tileStyle(tile)}">
                     <div class="card h-100">
                         <div class="card-header d-flex justify-content-between align-items-start">
                             <div style="min-width: 0; flex: 1;">
@@ -435,7 +488,7 @@ export class DashboardFormController extends FormController {
                                 ${editButtons}
                             </div>
                         </div>
-                        <div class="card-body p-0" style="height: ${isNaN(heightPx) ? 400 : heightPx}px; overflow: auto;">
+                        <div class="card-body p-0">
                             <div id="dashboard_item_${lineRecord.id}" class="dashboard-item h-100 d-flex align-items-center justify-content-center">
                                 <div class="spinner-border text-primary" role="status">
                                     <span class="visually-hidden">Chargement...</span>
@@ -452,7 +505,11 @@ export class DashboardFormController extends FormController {
         
         html += '</div>';
     container.innerHTML = html;
-    
+    this.gridElement = container.querySelector('.o_tdb_grid');
+    if (this.isManager) {
+        this.setupArrange();
+    }
+
     // Ajouter les gestionnaires d'événements
     setTimeout(() => {
         this.attachOpenFilterLinks();
@@ -461,6 +518,146 @@ export class DashboardFormController extends FormController {
             this.attachEditLineLinks();
         }
     }, 100);
+    }
+
+    // ------------------------------------------------------------------
+    // « Disposer » : déplacement des tuiles à la souris (gestionnaires)
+    // ------------------------------------------------------------------
+
+    setupArrange() {
+        const filterContainer = document.getElementById('filter_container');
+        if (filterContainer && !document.getElementById('tdb_arrange_btn')) {
+            const button = document.createElement('button');
+            button.id = 'tdb_arrange_btn';
+            button.className = 'btn btn-secondary btn-sm ms-auto';
+            button.style.fontSize = '12px';
+            button.title = 'Déplacer les tuiles à la souris';
+            button.innerHTML = '<i class="fa fa-th"></i> Disposer';
+            button.addEventListener('click', () => this.toggleArrange(button));
+            filterContainer.appendChild(button);
+        }
+        const grid = this.gridElement;
+        grid.addEventListener('dragstart', (ev) => this.onTileDragStart(ev));
+        grid.addEventListener('dragover', (ev) => this.onGridDragOver(ev));
+        grid.addEventListener('drop', (ev) => this.onGridDrop(ev));
+        grid.addEventListener('dragend', () => this.endTileDrag());
+    }
+
+    toggleArrange(button) {
+        this.arranging = !this.arranging;
+        button.classList.toggle('btn-primary', this.arranging);
+        button.classList.toggle('btn-secondary', !this.arranging);
+        button.innerHTML = this.arranging ? '<i class="fa fa-check"></i> Terminer' : '<i class="fa fa-th"></i> Disposer';
+        this.gridElement.classList.toggle('o_tdb_arranging', this.arranging);
+        for (const el of this.gridElement.querySelectorAll('.o_tdb_tile')) {
+            el.draggable = this.arranging;
+        }
+        this.updateGridHeight();
+    }
+
+    // En disposition : 2 lignes vides sous les tuiles pour pouvoir y déposer
+    updateGridHeight() {
+        const bottom = Math.max(0, ...this.gridTiles.map((t) => t.ligne + t.h));
+        this.gridElement.style.minHeight = this.arranging ? `${(bottom + 2) * GRID_ROW_PITCH}px` : '';
+    }
+
+    onTileDragStart(ev) {
+        const el = ev.target.closest && ev.target.closest('.o_tdb_tile');
+        if (!this.arranging || !el) {
+            return;
+        }
+        const tile = this.gridTiles.find((t) => String(t.lineRecord.id) === el.dataset.tileId);
+        const rect = el.getBoundingClientRect();
+        // Point saisi dans la tuile : la tuile suit la souris depuis ce point
+        this.drag = { tile, el, offsetX: ev.clientX - rect.left, offsetY: ev.clientY - rect.top };
+        ev.dataTransfer.effectAllowed = 'move';
+        ev.dataTransfer.setData('text/plain', el.dataset.tileId);
+        el.classList.add('o_tdb_dragging');
+    }
+
+    // Case visée (ligne, colonne) d'après la position de la souris
+    dropCell(ev) {
+        const { tile, offsetX, offsetY } = this.drag;
+        const rect = this.gridElement.getBoundingClientRect();
+        const columnPitch = (rect.width + GRID_GAP) / GRID_COLUMNS;
+        const colonne = Math.round((ev.clientX - offsetX - rect.left) / columnPitch);
+        const ligne = Math.round((ev.clientY - offsetY - rect.top) / GRID_ROW_PITCH);
+        return {
+            ligne: Math.max(0, ligne),
+            colonne: Math.min(Math.max(0, colonne), GRID_COLUMNS - tile.w),
+        };
+    }
+
+    onGridDragOver(ev) {
+        if (!this.drag) {
+            return;
+        }
+        ev.preventDefault();
+        ev.dataTransfer.dropEffect = 'move';
+        const cell = this.dropCell(ev);
+        let marker = this.gridElement.querySelector('.o_tdb_drop_marker');
+        if (!marker) {
+            marker = document.createElement('div');
+            marker.className = 'o_tdb_drop_marker';
+            this.gridElement.appendChild(marker);
+        }
+        marker.style.cssText = tileStyle({ ...this.drag.tile, ...cell });
+    }
+
+    async onGridDrop(ev) {
+        if (!this.drag) {
+            return;
+        }
+        ev.preventDefault();
+        const cell = this.dropCell(ev);
+        const tile = this.drag.tile;
+        this.endTileDrag();
+        if (tile.ligne === cell.ligne && tile.colonne === cell.colonne) {
+            return;
+        }
+        tile.ligne = cell.ligne;
+        tile.colonne = cell.colonne;
+        // Tuile déposée prioritaire, les tuiles qu'elle recouvre sont poussées vers le bas
+        resolveGridLayout(this.gridTiles, tile);
+        this.applyGridLayout();
+        const positions = this.gridTiles
+            .filter((t) => t.ligne !== t.savedLigne || t.colonne !== t.savedColonne)
+            .map((t) => [t.serverId, t.ligne, t.colonne]);
+        if (!positions.length) {
+            return;
+        }
+        try {
+            await this.orm.call('is.tableau.de.bord.line', 'save_grid_positions', [positions]);
+            for (const t of this.gridTiles) {
+                t.savedLigne = t.ligne;
+                t.savedColonne = t.colonne;
+            }
+        } catch (error) {
+            this.notification.add("Positions non enregistrées : " + (error.message || error), { type: 'danger' });
+        }
+    }
+
+    endTileDrag() {
+        if (this.drag) {
+            this.drag.el.classList.remove('o_tdb_dragging');
+        }
+        this.drag = null;
+        const marker = this.gridElement && this.gridElement.querySelector('.o_tdb_drop_marker');
+        if (marker) {
+            marker.remove();
+        }
+    }
+
+    // Position des tuiles et ordre du DOM (ordre utilisé sur petit écran) sans reconstruire les tuiles
+    applyGridLayout() {
+        for (const tile of sortedTiles(this.gridTiles)) {
+            const el = this.gridElement.querySelector(`.o_tdb_tile[data-tile-id="${tile.lineRecord.id}"]`);
+            if (el) {
+                el.style.cssText = tileStyle(tile);
+                this.gridElement.appendChild(el);
+            }
+        }
+        this.updateGridHeight();
     }
 
     attachOpenFilterLinks() {
@@ -1047,6 +1244,43 @@ registry.category("views").add("form", {
             if (this.isDashboard()) {
                 return DashboardFormController.prototype.formatKpiValue.call(this, data);
             }
+        }
+
+        // Grille et « Disposer »
+        setupArrange() {
+            return DashboardFormController.prototype.setupArrange.call(this);
+        }
+
+        toggleArrange(button) {
+            return DashboardFormController.prototype.toggleArrange.call(this, button);
+        }
+
+        updateGridHeight() {
+            return DashboardFormController.prototype.updateGridHeight.call(this);
+        }
+
+        onTileDragStart(ev) {
+            return DashboardFormController.prototype.onTileDragStart.call(this, ev);
+        }
+
+        dropCell(ev) {
+            return DashboardFormController.prototype.dropCell.call(this, ev);
+        }
+
+        onGridDragOver(ev) {
+            return DashboardFormController.prototype.onGridDragOver.call(this, ev);
+        }
+
+        onGridDrop(ev) {
+            return DashboardFormController.prototype.onGridDrop.call(this, ev);
+        }
+
+        endTileDrag() {
+            return DashboardFormController.prototype.endTileDrag.call(this);
+        }
+
+        applyGridLayout() {
+            return DashboardFormController.prototype.applyGridLayout.call(this);
         }
 
         openKanbanRecord(resModel, resId) {
