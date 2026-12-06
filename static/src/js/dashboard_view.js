@@ -428,7 +428,7 @@ export class DashboardFormController extends FormController {
                             <div style="min-width: 0; flex: 1;">
                                 <h5 class="card-title mb-0" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${line.name || 'Sans nom'}">${line.name || 'Sans nom'}</h5>
                             </div>
-                            <div class="d-flex gap-2">
+                            <div class="d-flex gap-2 o_tdb_line_actions">
                                 <a href="#" class="btn btn-sm btn-outline-primary open-filter-link" data-line-id="${serverLineId}" title="Ouvrir la recherche complète en plein écran">
                                     <i class="fa fa-expand"></i>
                                 </a>

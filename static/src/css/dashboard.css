@@ -225,6 +225,19 @@
     gap: 0.25rem !important;
 }
 
+/* Boutons plein écran et modifier : visibles au survol de la tuile (ou au clavier) ;
+   toujours visibles sur écran tactile (pas de survol) */
+@media (hover: hover) {
+    .card .o_tdb_line_actions {
+        opacity: 0;
+        transition: opacity 0.15s;
+    }
+    .card:hover .o_tdb_line_actions,
+    .card .o_tdb_line_actions:focus-within {
+        opacity: 1;
+    }
+}
+
 .table-responsive {
     max-height: 100%;
     overflow-y: auto;

@@ -325,6 +325,7 @@ Les domaines et contextes des recherches enregistrées sont respectés :
 ## 📝 Notes de version
 
 ### Version 0.15 (18.0.2.0.15)
+- Boutons plein écran et modifier de la tuile affichés seulement au survol de la tuile (toujours visibles sur écran tactile)
 - Domaine de la ligne : formules acceptées par l'éditeur (`allow_expressions`), par exemple `context_today() - relativedelta(days=30)` ; plus de « Domaine invalide »
 
 ### Version 0.14 (18.0.2.0.14)
