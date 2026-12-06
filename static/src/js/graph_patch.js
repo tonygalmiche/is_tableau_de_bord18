@@ -24,7 +24,7 @@ export const RATIO_FORMATTER = "is_tdb_percent";
 
 registry
     .category("formatters")
-    .add(RATIO_FORMATTER, (value) => `${formatFloat(value, { digits: [16, 1], trailingZeros: false })} %`);
+    .add(RATIO_FORMATTER, (value) => `${formatFloat(value, { digits: [16, 1] })} %`);
 
 patch(GraphModel.prototype, {
     _getTdbOptions() {
