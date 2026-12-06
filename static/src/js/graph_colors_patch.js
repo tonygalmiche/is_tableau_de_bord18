@@ -4,6 +4,7 @@
 // Réglage global « Couleurs des graphiques » (is.tableau.de.bord.color) : modèle, champ, valeur, couleur.
 //   barres et courbes avec 2 regroupements ou plus : couleur de la série d'après sa valeur (2e regroupement et suivants)
 //   camembert : couleur de chaque part d'après sa valeur
+//   ordre des séries (barres, courbes) : ordre du réglage du 2e regroupement, et non ordre d'apparition
 // Valeur sans réglage : couleur d'Odoo. Réglage lu une fois par chargement de la page.
 
 import { onWillStart } from "@odoo/owl";
@@ -43,17 +44,19 @@ patch(GraphRenderer.prototype, {
         });
     },
 
+    // Réglage du champ du regroupement d'indice i : {colors, order} ou null
+    _tdbFieldSetting(i) {
+        const byField = (this.tdbGraphColors || {})[this.model.metaData.resModel];
+        const groupBy = this.model.metaData.groupBy[i];
+        return (byField && groupBy && byField[groupBy.fieldName]) || null;
+    },
+
     // Couleur réglée pour des valeurs brutes ([{spec: valeur}, …] dans l'ordre des regroupements), à partir de l'indice from
     _tdbColorOf(rawValues, from) {
-        const byField = (this.tdbGraphColors || {})[this.model.metaData.resModel];
-        if (!byField) {
-            return null;
-        }
-        const { groupBy } = this.model.metaData;
         for (let i = from; i < rawValues.length; i++) {
-            const colors = groupBy[i] && byField[groupBy[i].fieldName];
-            if (colors) {
-                const color = colors[colorKey(Object.values(rawValues[i])[0])];
+            const setting = this._tdbFieldSetting(i);
+            if (setting) {
+                const color = setting.colors[colorKey(Object.values(rawValues[i])[0])];
                 if (color) {
                     return color;
                 }
@@ -62,15 +65,49 @@ patch(GraphRenderer.prototype, {
         return null;
     },
 
-    // Couleur d'une série (barres, courbes) : valeurs du 2e regroupement et suivants
-    _tdbDatasetColor(dataset) {
+    // Valeurs brutes d'une série (barres, courbes) avec 2 regroupements ou plus, sinon null
+    _tdbDatasetRaw(dataset) {
         if (this.model.metaData.groupBy.length < 2 || !dataset.identifiers || !dataset.identifiers.size) {
             return null;
         }
-        return this._tdbColorOf(JSON.parse([...dataset.identifiers][0]), 1);
+        return JSON.parse([...dataset.identifiers][0]);
+    },
+
+    // Couleur d'une série : valeurs du 2e regroupement et suivants
+    _tdbDatasetColor(dataset) {
+        const raw = this._tdbDatasetRaw(dataset);
+        return raw ? this._tdbColorOf(raw, 1) : null;
+    },
+
+    // Séries dans l'ordre du réglage du 2e regroupement (sélection : ordre de la liste de choix ; vide à la fin),
+    // au lieu de l'ordre d'apparition dans les données. Tri en place, par période comparée puis par rang.
+    _tdbSortDatasets() {
+        const setting = this._tdbFieldSetting(1);
+        const datasets = this.model.data && this.model.data.datasets;
+        if (!setting || !datasets || datasets.length < 2) {
+            return;
+        }
+        const order = setting.order;
+        const rank = (dataset) => {
+            const raw = this._tdbDatasetRaw(dataset);
+            if (!raw || !raw[1]) {
+                return order.length;
+            }
+            const key = colorKey(Object.values(raw[1])[0]);
+            const index = order.indexOf(key);
+            // Valeur absente du réglage : après les valeurs réglées, avant « Aucun » (dernier de order)
+            return index < 0 ? order.length - 1.5 : index;
+        };
+        const ranked = datasets.map((dataset, index) => ({ dataset, index, rank: rank(dataset) }));
+        ranked.sort((a, b) =>
+            (a.dataset.originIndex || 0) - (b.dataset.originIndex || 0) || a.rank - b.rank || a.index - b.index);
+        ranked.forEach((item, index) => {
+            datasets[index] = item.dataset;
+        });
     },
 
     getBarChartData() {
+        this._tdbSortDatasets();
         const data = super.getBarChartData(...arguments);
         for (const dataset of this.model.data.datasets) {
             const color = this._tdbDatasetColor(dataset);
@@ -82,6 +119,7 @@ patch(GraphRenderer.prototype, {
     },
 
     getLineChartData() {
+        this._tdbSortDatasets();
         const data = super.getLineChartData(...arguments);
         for (const dataset of data.datasets) {
             const color = this._tdbDatasetColor(dataset);

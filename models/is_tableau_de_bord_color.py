@@ -57,10 +57,23 @@ class IsTableauDeBordColor(models.Model):
 
     @api.model
     def get_graph_colors(self):
-        """Réglage pour le patch de la vue graphique : {modèle: {champ: {valeur: couleur}}} (valeur vide = '')"""
+        """Réglage pour le patch de la vue graphique (valeur vide = '') :
+        {modèle: {champ: {'colors': {valeur: couleur}, 'order': [valeur, …]}}}
+        order = ordre des séries : sélection = ordre de la liste de choix, sinon ordre du réglage ; vide à la fin"""
         result = {}
         for record in self.sudo().search([]):
-            result.setdefault(record.model_id.model, {}).setdefault(record.field_id.name, {})[record.value or ''] = record.color
+            field = result.setdefault(record.model_id.model, {}).setdefault(
+                record.field_id.name, {'colors': {}, 'order': []})
+            field['colors'][record.value or ''] = record.color
+            if record.value:
+                field['order'].append(record.value)
+        for model, by_field in result.items():
+            Model = self.env.get(model)
+            for name, field in by_field.items():
+                model_field = Model._fields.get(name) if Model is not None else None
+                if model_field and model_field.type == 'selection':
+                    field['order'] = [value for value, __ in model_field._description_selection(self.env)]
+                field['order'].append('')
         return result
 
     @api.model
