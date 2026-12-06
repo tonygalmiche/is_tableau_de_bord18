@@ -15,7 +15,7 @@ const GRID_ROW = 100;
 const GRID_GAP = 8;
 const GRID_ROW_PITCH = GRID_ROW + GRID_GAP;
 // Largeur de la ligne (valeur du champ width) -> nombre de colonnes (comme GRID_WIDTHS côté Python)
-const GRID_WIDTHS = { 12: 60, 6: 30, 4: 20, 3: 15, 20: 12, 2: 10 };
+const GRID_WIDTHS = { 12: 60, 80: 48, 9: 45, 8: 40, 6: 30, 4: 20, 3: 15, 20: 12, 2: 10 };
 
 function tilesOverlap(a, b) {
     return a.ligne < b.ligne + b.h && b.ligne < a.ligne + a.h && a.colonne < b.colonne + b.w && b.colonne < a.colonne + a.w;
@@ -893,7 +893,8 @@ export class DashboardFormController extends FormController {
                 .replaceAll('{count}', integer(data.count))
                 .replaceAll('{value}', value)
                 .replaceAll('{numerator}', decimal(data.numerator))
-                .replaceAll('{denominator}', decimal(data.denominator));
+                .replaceAll('{denominator}', decimal(data.denominator))
+                .replaceAll('{periods}', integer(data.periods));
         } else if (data.show_count) {
             text = `${integer(data.count)} ${data.count === 1 ? 'enregistrement' : 'enregistrements'}`;
         }

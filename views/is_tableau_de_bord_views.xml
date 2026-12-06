@@ -177,6 +177,9 @@
                             <field name="graph_aggregator" invisible="measure_type != 'sum'"/>
                             <field name="numerator_field_ids" widget="many2many_tags" options="{'no_create': True}" invisible="measure_type != 'ratio'"/>
                             <field name="denominator_field_ids" widget="many2many_tags" options="{'no_create': True}" invisible="measure_type != 'ratio'"/>
+                            <field name="kpi_period_field_id" options="{'no_create': True, 'no_open': True}" placeholder="vide = tout le domaine"/>
+                            <field name="kpi_period" invisible="not kpi_period_field_id"/>
+                            <field name="kpi_period_calc" invisible="not kpi_period_field_id"/>
                         </group>
                         <group string="Texte">
                             <field name="kpi_text" placeholder="{count} pistes"/>

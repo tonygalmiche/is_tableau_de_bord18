@@ -51,7 +51,8 @@ Le module **is_tableau_de_bord18** est un module développé par InfoSaône perm
 #### 🔢 Mode Indicateur
 - **Un chiffre en gros** pour toute la tuile (hauteur « Indicateur (1 ligne) ») : Compteur, Somme (avec l'agrégateur de la ligne : somme, moyenne, minimum, maximum) ou Taux, sur le domaine de la ligne et les filtres du tableau
 - Format : € pour un champ monétaire (« 4,72 M€ » au-delà du million), % pour un Taux, séparateur des milliers
-- **Texte sous le chiffre** (facultatif) avec variables `{count}`, `{value}`, `{numerator}`, `{denominator}` ; vide : « N enregistrements » si « Afficher le nombre d'enregistrements » est coché
+- **Par période** (facultatif) : mesure de chaque période (ex. taux de chaque mois), puis moyenne ou médiane de ces valeurs
+- **Texte sous le chiffre** (facultatif) avec variables `{count}`, `{value}`, `{numerator}`, `{denominator}`, `{periods}` ; vide : « N enregistrements » si « Afficher le nombre d'enregistrements » est coché
 - **Couleur selon la valeur** : plages « À partir de » / couleur (vide = sous la première valeur), chiffre en couleur
 - Clic : plein écran en liste des enregistrements
 
@@ -65,7 +66,7 @@ Le module **is_tableau_de_bord18** est un module développé par InfoSaône perm
 
 #### Grille
 - Grille de 60 colonnes (douzièmes et cinquièmes) et de lignes de 100 px ; cases vides possibles
-- **Largeur** : pleine (60 colonnes), demie (30), tiers (20), quart (15), cinquième (12), sixième (10)
+- **Largeur** : pleine (60 colonnes), quatre cinquièmes (48), trois quarts (45), deux tiers (40), demie (30), tiers (20), quart (15), cinquième (12), sixième (10)
 - **Hauteur** : de 1 à 6 lignes (« Indicateur (1 ligne) » à « Très grand (6 lignes) »), titre compris
 - **Position** (`ligne`, `colonne`) : changée par le bouton « Disposer » (gestionnaires) : tuiles déplacées à la souris, tuiles recouvertes poussées vers le bas, positions communes à tous les utilisateurs
 - Nouvelle tuile (fiche, duplication, import JSON sans position) : à la suite des autres
@@ -314,6 +315,12 @@ Les domaines et contextes des recherches enregistrées sont respectés :
 - Consultez la console JavaScript du navigateur
 
 ## 📝 Notes de version
+
+### Version 0.17 (18.0.2.0.17)
+- **Indicateur par période** (D8) : « Par période » (champ date + période) et « Calcul sur les périodes » (Moyenne, Médiane) ; mesure de chaque période dans un seul `_read_group` regroupé, puis moyenne ou médiane (périodes sans valeur ou sans date écartées) ; variable `{periods}` dans le texte
+- Largeurs « Deux tiers » (40 colonnes), « Trois quarts » (45), « Quatre cinquièmes » (48)
+- Import JSON : clés `kpi_period_field`, `kpi_period`, `kpi_period_calc`
+- Sans migration ; indicateurs existants inchangés
 
 ### Version 0.16 (18.0.2.0.16)
 - **Grille** : tuiles placées en grille CSS (60 colonnes, lignes de 100 px) à leur position (`ligne`, `colonne`), cases vides possibles, tuile sur plusieurs lignes

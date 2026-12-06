@@ -3,6 +3,7 @@
 import ast
 import logging
 import random
+import statistics
 from datetime import date, timedelta
 from dateutil.relativedelta import relativedelta
 from odoo import models, fields, api
@@ -70,7 +71,7 @@ def combine_domains_text(*domain_strs):
 # Grille du tableau : 60 colonnes (douzièmes et cinquièmes), lignes de 100 px
 GRID_COLUMNS = 60
 # Largeur de la ligne (valeur du champ width) -> nombre de colonnes de la grille
-GRID_WIDTHS = {'12': 60, '6': 30, '4': 20, '3': 15, '20': 12, '2': 10}
+GRID_WIDTHS = {'12': 60, '80': 48, '9': 45, '8': 40, '6': 30, '4': 20, '3': 15, '20': 12, '2': 10}
 
 
 def get_domain_eval_context(env):
@@ -234,6 +235,9 @@ class IsTableauDeBordLine(models.Model):
     # Configuration de l'affichage
     width = fields.Selection([
         ('12', 'Pleine largeur'),
+        ('80', 'Quatre cinquièmes de largeur'),
+        ('9', 'Trois quarts de largeur'),
+        ('8', 'Deux tiers de largeur'),
         ('6', 'Demi largeur'),
         ('4', 'Tiers de largeur'),
         ('3', 'Quart de largeur'),
@@ -268,9 +272,28 @@ class IsTableauDeBordLine(models.Model):
     kpi_text = fields.Char(
         'Texte sous le chiffre',
         help="Variables : {count} (nombre d'enregistrements), {value} (chiffre affiché en gros), "
-             "{numerator} et {denominator} (sommes d'un Taux). Ex. : « {count} pistes ». "
+             "{numerator} et {denominator} (sommes d'un Taux), {periods} (nombre de périodes retenues "
+             "pour un calcul par période). Ex. : « {count} pistes ». "
              "Vide : « N enregistrements » si « Afficher le nombre d'enregistrements » est coché.",
     )
+    # Indicateur par période : mesure de chaque période, puis moyenne ou médiane de ces valeurs
+    kpi_period_field_id = fields.Many2one(
+        'ir.model.fields', string='Par période',
+        domain="[('model_id', '=', model_id), ('ttype', 'in', ['date', 'datetime'])]",
+        help="Champ date des périodes. Vide : mesure sur tout le domaine.",
+    )
+    kpi_period = fields.Selection([
+        ('day', 'Jour'),
+        ('week', 'Semaine'),
+        ('month', 'Mois'),
+        ('quarter', 'Trimestre'),
+        ('year', 'Année'),
+    ], string='Période', default='month')
+    kpi_period_calc = fields.Selection([
+        ('avg', 'Moyenne'),
+        ('median', 'Médiane'),
+    ], string='Calcul sur les périodes', default='avg',
+        help="Moyenne ou médiane des valeurs de chaque période (périodes sans valeur écartées).")
     range_ids = fields.One2many(
         'is.tableau.de.bord.line.range', 'line_id', copy=True, string='Couleur selon la valeur',
         help="Chaque plage va de sa valeur à la valeur de la plage suivante ; "
@@ -907,9 +930,11 @@ class IsTableauDeBordLine(models.Model):
         }
 
     def _get_kpi_data(self, domain):
-        """Valeurs de l'indicateur sur le domaine (un seul _read_group sans regroupement) :
+        """Valeurs de l'indicateur sur le domaine (un seul _read_group) :
         mesure (Compteur, Somme avec l'agrégateur de la ligne, Taux), nombre d'enregistrements,
-        sommes du Taux, texte et plages de couleur. Mise en forme côté client."""
+        sommes du Taux, texte et plages de couleur. Mise en forme côté client.
+        Par période : _read_group regroupé par période, mesure de chaque période, puis moyenne
+        ou médiane de ces valeurs (périodes sans valeur ou sans date écartées)."""
         self.ensure_one()
         model = self.env[self.model_id.model]
         measure_type = self.measure_type or 'count'
@@ -926,14 +951,36 @@ class IsTableauDeBordLine(models.Model):
         elif field:
             aggregator = self.graph_aggregator if self.graph_aggregator in ('sum', 'avg', 'min', 'max') else 'sum'
             aggregates.append('%s:%s' % (field, aggregator))
-        row = model._read_group(domain, [], aggregates)[0]
-        count = row[0]
+        period_field = self.kpi_period_field_id.name
+        if period_field not in model._fields:
+            period_field = False
+        groupby = ['%s:%s' % (period_field, self.kpi_period or 'month')] if period_field else []
+
+        def measure(values):
+            """(nombre, valeur, numérateur, dénominateur) d'une ligne du _read_group (sans le regroupement)"""
+            count = values[0]
+            if measure_type == 'ratio':
+                sums = dict(zip(names, (value or 0 for value in values[1:])))
+                numerator = sum(sums[n] for n in self.numerator_field_ids.mapped('name'))
+                denominator = sum(sums[n] for n in self.denominator_field_ids.mapped('name'))
+                return count, (100.0 * numerator / denominator if denominator else None), numerator, denominator
+            if field:
+                value = values[1]
+                if value is None and aggregator == 'sum':
+                    value = 0
+                return count, value, None, None
+            return count, count, None, None
+
+        rows = model._read_group(domain, groupby, aggregates)
+        results = [measure(row[len(groupby):]) for row in rows]
+        count = sum(r[0] for r in results)
         data = {
             'type': 'kpi',
             'line_id': self.id,
             'count': count,
             'numerator': None,
             'denominator': None,
+            'periods': None,
             'text': self.kpi_text or '',
             'show_count': self.show_record_count,
             'ranges': [
@@ -941,25 +988,30 @@ class IsTableauDeBordLine(models.Model):
                 for r in self.range_ids.sorted(lambda r: (r._get_value_from() is not None, r._get_value_from() or 0))
             ],
         }
+        if period_field:
+            values = [r[1] for row, r in zip(rows, results) if row[0] and r[1] is not None]
+            if not values:
+                value = None
+            elif self.kpi_period_calc == 'median':
+                value = statistics.median(values)
+            else:
+                value = sum(values) / len(values)
+            data['periods'] = len(values)
+        else:
+            value = results[0][1] if results else None
         if measure_type == 'ratio':
-            sums = dict(zip(names, (value or 0 for value in row[1:])))
-            numerator = sum(sums[n] for n in self.numerator_field_ids.mapped('name'))
-            denominator = sum(sums[n] for n in self.denominator_field_ids.mapped('name'))
-            data.update(kind='ratio', numerator=numerator, denominator=denominator,
-                        value=round(100.0 * numerator / denominator, 1) if denominator else None)
+            data.update(kind='ratio', value=round(value, 1) if value is not None else None,
+                        numerator=sum(r[2] for r in results), denominator=sum(r[3] for r in results))
         elif field:
             ftype = model._fields[field].type
-            aggregator = aggregates[-1].split(':')[1]
-            kind = 'monetary' if ftype == 'monetary' else ('integer' if ftype == 'integer' and aggregator != 'avg' else 'float')
-            value = row[1]
-            if value is None and aggregator == 'sum':
-                value = 0
+            kind = 'monetary' if ftype == 'monetary' else (
+                'integer' if ftype == 'integer' and aggregator != 'avg' and not period_field else 'float')
             data.update(kind=kind, value=value)
             if kind == 'monetary':
                 currency = self.env.company.currency_id
                 data['currency'] = {'symbol': currency.symbol, 'position': currency.position}
         else:
-            data.update(kind='integer', value=count)
+            data.update(kind='float' if period_field else 'integer', value=value)
         return data
 
     def _get_fullscreen_views(self):

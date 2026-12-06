@@ -25,7 +25,7 @@ LINE_KEYS = [
     'measure_type', 'groupby_period_1', 'groupby_period_2',
     'pivot_row_groupby', 'pivot_col_groupby', 'pivot_measure',
     'pivot_sort_by', 'pivot_sort_order', 'pivot_show_row_totals', 'pivot_show_col_totals',
-    'limit', 'list_groupby', 'kpi_text',
+    'limit', 'list_groupby', 'kpi_text', 'kpi_period', 'kpi_period_calc',
     'ligne', 'colonne',  # position dans la grille ; absentes : tuile à la suite des autres
 ]
 
@@ -36,6 +36,7 @@ LINE_FIELD_KEYS = {
     'groupby_field_2': 'groupby_field_2_id',        # nom d'un champ
     'numerator_fields': 'numerator_field_ids',      # liste de noms de champs
     'denominator_fields': 'denominator_field_ids',  # liste de noms de champs
+    'kpi_period_field': 'kpi_period_field_id',      # nom d'un champ date
 }
 
 # Champs de la liste (clé JSON = nom du champ de is.tableau.de.bord.line.field)
