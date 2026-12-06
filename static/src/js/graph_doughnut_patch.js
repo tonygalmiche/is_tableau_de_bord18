@@ -6,9 +6,11 @@
 //   centre : total de la mesure (parts visibles, celles masquées par la légende retirées), au format
 //            de la vue ; taille du texte adaptée au trou de l'anneau
 //   texte sous le total (option, champ « Texte sous le chiffre » de la ligne, clé is_tdb_graph.center_text)
+//   légende : pourcentage et valeur de chaque part visible ; montants avec la devise (mesure monétaire)
 
 import { patch } from "@web/core/utils/patch";
 import { _t } from "@web/core/l10n/translation";
+import { formatFloat } from "@web/core/utils/numbers";
 import { GraphRenderer } from "@web/views/graph/graph_renderer";
 
 // Taille du trou (part du rayon) et taille maximale du texte au centre
@@ -27,6 +29,49 @@ patch(GraphRenderer.prototype, {
         return config;
     },
 
+    // Total des parts visibles (sans la part fictive « Pas de données » d'Odoo)
+    _tdbDoughnutTotal(chart, noData) {
+        const dataset = chart.data.datasets[0];
+        let total = 0;
+        if (dataset) {
+            dataset.data.forEach((value, index) => {
+                const label = dataset.trueLabels && dataset.trueLabels[index];
+                if (String(label) !== noData && chart.getDataVisibility(index)) {
+                    total += value || 0;
+                }
+            });
+        }
+        return total;
+    },
+
+    // Légende de l'anneau : pourcentage et valeur de chaque part visible, ex. « GP  23,9 % · 166 »
+    getLegendOptions() {
+        const legendOptions = super.getLegendOptions(...arguments);
+        const options = this.model._getTdbOptions && this.model._getTdbOptions();
+        const { mode } = this.model.metaData;
+        if (!options || !options.doughnut || mode !== "pie" || !legendOptions.labels
+            || !legendOptions.labels.generateLabels) {
+            return legendOptions;
+        }
+        const generateLabels = legendOptions.labels.generateLabels;
+        const noData = String(_t("No data"));
+        legendOptions.labels.generateLabels = (chart) => {
+            const total = this._tdbDoughnutTotal(chart, noData);
+            const dataset = chart.data.datasets[0];
+            return generateLabels(chart).map((item) => {
+                const value = dataset && dataset.data[item.index];
+                const label = dataset && dataset.trueLabels && dataset.trueLabels[item.index];
+                if (!total || item.hidden || !value || String(label) === noData) {
+                    return item;
+                }
+                const percent = formatFloat((100 * value) / total, { digits: [16, 1] });
+                item.text = `${item.text}  ${percent} % · ${this._tdbFormat(value)}`;
+                return item;
+            });
+        };
+        return legendOptions;
+    },
+
     _tdbDoughnutCenterPlugin(centerText) {
         const renderer = this;
         // Comparaison en texte : _t peut renvoyer une traduction différée (objet)
@@ -40,20 +85,11 @@ patch(GraphRenderer.prototype, {
                 if (!dataset || !arc || !arc.innerRadius) {
                     return;
                 }
-                // Total des parts visibles (sans la part fictive « Pas de données » d'Odoo)
-                let total = 0;
-                dataset.data.forEach((value, index) => {
-                    const label = dataset.trueLabels && dataset.trueLabels[index];
-                    if (String(label) !== noData && chart.getDataVisibility(index)) {
-                        total += value || 0;
-                    }
-                });
+                const total = renderer._tdbDoughnutTotal(chart, noData);
                 if (!total) {
                     return;
                 }
-                const { allIntegers, fieldAttrs, measure } = renderer.model.metaData;
-                const widget = fieldAttrs[measure] && fieldAttrs[measure].widget;
-                const text = renderer.formatValue(total, allIntegers, widget);
+                const text = renderer._tdbFormat(total);
                 const { ctx } = chart;
                 const ticksFont = chart.options.font || {};
                 const family = ticksFont.family || "sans-serif";

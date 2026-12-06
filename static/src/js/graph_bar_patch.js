@@ -15,6 +15,23 @@ import { GraphRenderer } from "@web/views/graph/graph_renderer";
 const TOTALS_PADDING = 26;
 
 patch(GraphRenderer.prototype, {
+    // Montant dessiné par les patchs (totaux D6, anneau D7) : format de la vue, puis devise si la mesure est
+    // monétaire (is_tdb_graph.currency), ex. « 2,61 M€ », « 655 k€ », « 36 € »
+    _tdbFormat(value) {
+        const { allIntegers, fieldAttrs, measure } = this.model.metaData;
+        const widget = fieldAttrs[measure] && fieldAttrs[measure].widget;
+        const text = this.formatValue(value, allIntegers, widget);
+        const options = this.model._getTdbOptions && this.model._getTdbOptions();
+        const currency = options && options.currency;
+        if (!currency || !currency.symbol) {
+            return text;
+        }
+        // Suffixe des grands nombres (k, M…) collé à la devise : « 2,61 M€ »
+        const match = /^(.*?\d)([^\d\s]+)$/.exec(text);
+        const amount = match ? `${match[1]} ${match[2]}` : `${text} `;
+        return currency.position === "before" ? `${currency.symbol} ${text}` : `${amount}${currency.symbol}`;
+    },
+
     // D5 : barres empilées avec au moins 2 séries
     _tdbStackedTooltip() {
         const { mode, stacked } = this.model.metaData;
@@ -143,8 +160,7 @@ patch(GraphRenderer.prototype, {
         return {
             id: "tdbBarTotals",
             afterDatasetsDraw(chart) {
-                const { allIntegers, fieldAttrs, measure, stacked } = renderer.model.metaData;
-                const widget = fieldAttrs[measure] && fieldAttrs[measure].widget;
+                const { stacked } = renderer.model.metaData;
                 // Barres visibles, regroupées par pile (barres non empilées : une pile par barre)
                 const stacks = new Map();
                 chart.data.datasets.forEach((dataset, datasetIndex) => {
@@ -170,7 +186,7 @@ patch(GraphRenderer.prototype, {
                 for (const { total, x, top } of stacks.values()) {
                     if (total) {
                         // Au-dessus du point de la courbe de la somme d'Odoo (barres empilées)
-                        ctx.fillText(renderer.formatValue(total, allIntegers, widget), x, top - 8);
+                        ctx.fillText(renderer._tdbFormat(total), x, top - 8);
                     }
                 }
                 ctx.restore();

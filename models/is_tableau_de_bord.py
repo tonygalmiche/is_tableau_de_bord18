@@ -922,6 +922,14 @@ class IsTableauDeBordLine(models.Model):
         order = None
         if self.pivot_sort_by == 'total':
             order = 'DESC' if self.pivot_sort_order == 'desc' else 'ASC'
+        # Mesure monétaire : devise de la société, pour les montants dessinés par les patchs
+        # (total au centre de l'anneau, légende de l'anneau, totaux au-dessus des barres)
+        currency = False
+        model = self.env.get(self.model_id.model) if self.model_id else None
+        measure_field = model._fields.get(measure) if model is not None else None
+        if measure_field is not None and measure_field.type == 'monetary':
+            company_currency = self.env.company.currency_id
+            currency = {'symbol': company_currency.symbol, 'position': company_currency.position}
         return {
             'graph_measure': measure,
             'graph_groupbys': [g.strip() for g in (self.graph_groupbys or '').split(',') if g.strip()],
@@ -938,6 +946,7 @@ class IsTableauDeBordLine(models.Model):
                 'doughnut': self.graph_doughnut,
                 # Anneau : texte sous le total (champ du mode Indicateur, texte simple)
                 'center_text': (self.kpi_text or '') if self.graph_doughnut else '',
+                'currency': currency,
                 'ratio': {
                     'numerator': self.numerator_field_ids.mapped('name'),
                     'denominator': self.denominator_field_ids.mapped('name'),
