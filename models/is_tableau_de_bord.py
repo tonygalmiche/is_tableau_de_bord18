@@ -340,6 +340,8 @@ class IsTableauDeBordLine(models.Model):
         ('bar', 'Barres'),
         ('line', 'Courbes'),
         ('pie', 'Camembert'),
+        # Anneau : camembert de la vue Odoo, avec trou et total au centre (patch, clé is_tdb_graph.doughnut)
+        ('doughnut', 'Anneau'),
     ], string='Type de graphique', default='bar')
 
     graph_aggregator = fields.Selection([
@@ -400,9 +402,6 @@ class IsTableauDeBordLine(models.Model):
     graph_show_totals = fields.Boolean(
         'Afficher les totaux', default=False,
         help='Graphique en barres : total de chaque barre au-dessus (barres empilées : total de la pile)')
-    graph_doughnut = fields.Boolean(
-        'Anneau', default=False,
-        help='Graphique en camembert : anneau, avec le total au centre')
     show_data_title = fields.Boolean('Afficher le titre des données', default=True, help='Afficher ou masquer le titre du graphique/pivot (ex: "Somme de Total HT" ou "Mesure: Montant")')
     show_record_count = fields.Boolean('Afficher le nombre d\'enregistrements', default=True, help='Afficher ou masquer le compteur d\'enregistrements en bas de liste')
 
@@ -892,7 +891,7 @@ class IsTableauDeBordLine(models.Model):
         if self.graph_groupbys:
             context['graph_groupbys'] = [g.strip() for g in self.graph_groupbys.split(',')]
         if self.graph_chart_type:
-            context['graph_mode'] = self.graph_chart_type
+            context['graph_mode'] = 'pie' if self.graph_chart_type == 'doughnut' else self.graph_chart_type
         if self.graph_aggregator:
             context['graph_aggregator'] = self.graph_aggregator
         if self.display_mode == 'graph':
@@ -915,6 +914,10 @@ class IsTableauDeBordLine(models.Model):
         self.ensure_one()
         ratio = self.measure_type == 'ratio'
         mode = self.graph_chart_type or 'bar'
+        # Anneau : vue Odoo en camembert, trou et total au centre par le patch
+        doughnut = mode == 'doughnut'
+        if doughnut:
+            mode = 'pie'
         if ratio:
             measure = '__tdb_ratio'
         else:
@@ -943,9 +946,9 @@ class IsTableauDeBordLine(models.Model):
                 'limit': self.limit or 0,
                 'hide_legend': not self.graph_show_legend,
                 'show_totals': self.graph_show_totals,
-                'doughnut': self.graph_doughnut,
+                'doughnut': doughnut,
                 # Anneau : texte sous le total (champ du mode Indicateur, texte simple)
-                'center_text': (self.kpi_text or '') if self.graph_doughnut else '',
+                'center_text': (self.kpi_text or '') if doughnut else '',
                 'currency': currency,
                 'ratio': {
                     'numerator': self.numerator_field_ids.mapped('name'),

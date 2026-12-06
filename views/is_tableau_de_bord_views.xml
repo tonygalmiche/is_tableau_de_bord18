@@ -128,9 +128,8 @@
                             <field name="graph_chart_type"/>
                             <field name="graph_show_legend"/>
                             <field name="graph_show_totals" invisible="graph_chart_type not in ('bar', False)"/>
-                            <field name="graph_doughnut" invisible="graph_chart_type != 'pie'"/>
                             <field name="kpi_text" string="Texte sous le total" placeholder="pistes"
-                                   invisible="graph_chart_type != 'pie' or not graph_doughnut"/>
+                                   invisible="graph_chart_type != 'doughnut'"/>
                             <field name="show_data_title"/>
                             <field name="pivot_sort_by"/>
                             <field name="pivot_sort_order"/>
@@ -270,7 +269,6 @@
                                 <field name="graph_groupbys"/>
                                 <field name="graph_show_legend"/>
                                 <field name="graph_show_totals"/>
-                                <field name="graph_doughnut"/>
                                 <field name="show_data_title"/>
                                 <field name="pivot_row_groupby"/>
                                 <field name="pivot_col_groupby"/>

@@ -21,7 +21,7 @@ JSON_FORMAT = 1
 LINE_KEYS = [
     'width', 'height', 'display_mode', 'kanban_ungroup',
     'graph_chart_type', 'graph_aggregator', 'graph_measure', 'graph_groupbys',
-    'graph_stacked', 'graph_show_legend', 'graph_show_totals', 'graph_doughnut', 'show_data_title', 'show_record_count',
+    'graph_stacked', 'graph_show_legend', 'graph_show_totals', 'show_data_title', 'show_record_count',
     'measure_type', 'groupby_period_1', 'groupby_period_2',
     'pivot_row_groupby', 'pivot_col_groupby', 'pivot_measure',
     'pivot_sort_by', 'pivot_sort_order', 'pivot_show_row_totals', 'pivot_show_col_totals',

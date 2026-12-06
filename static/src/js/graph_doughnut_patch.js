@@ -1,7 +1,7 @@
 /** @odoo-module **/
 
-// Anneau avec la valeur au centre (D7) : camembert de la vue graphique d'Odoo, option de la ligne
-// « Anneau » (clé de contexte is_tdb_graph.doughnut). Vue graphique d'Odoo inchangée sans l'option.
+// Anneau avec la valeur au centre (D7) : type de graphique « Anneau » de la ligne, ouvert en camembert
+// dans la vue graphique d'Odoo (clé de contexte is_tdb_graph.doughnut). Camemberts d'Odoo inchangés.
 //   anneau : trou au centre (cutout de Chart.js)
 //   centre : total de la mesure (parts visibles, celles masquées par la légende retirées), au format
 //            de la vue ; taille du texte adaptée au trou de l'anneau
