@@ -37,6 +37,7 @@ LINE_FIELD_KEYS = {
     'numerator_fields': 'numerator_field_ids',      # liste de noms de champs
     'denominator_fields': 'denominator_field_ids',  # liste de noms de champs
     'kpi_period_field': 'kpi_period_field_id',      # nom d'un champ date
+    'badge_field': 'badge_field_id',                # nom d'un champ (pastille du tableau croisé)
 }
 
 # Champs de la liste (clé JSON = nom du champ de is.tableau.de.bord.line.field)

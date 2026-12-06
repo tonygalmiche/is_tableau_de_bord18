@@ -157,6 +157,15 @@
 .o_pivot table.o_tdb_pivot tbody tr:first-child > td.o_cell_hover {
     background-color: #c3c8cf !important;
 }
+/* Pastille de couleur sur une mesure (fond donné par la plage, voir pivot_patch.js) */
+.o_pivot table.o_tdb_pivot .o_value.o_tdb_badge {
+    display: inline-block;
+    min-width: 2em;
+    padding: 0 0.6em;
+    border-radius: 1em;
+    font-weight: 600;
+    text-align: center;
+}
 
 /* Graphique : vraie vue Odoo montée dans la tuile (voir graph_patch.js) */
 .o_graph_dashboard_tile {

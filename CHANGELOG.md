@@ -2,6 +2,12 @@
 
 Module `is_tableau_de_bord18`. Version 0.N = `18.0.2.0.N` dans le manifeste. Date : premier commit de la version (0.3 et 0.4 : premier commit du dépôt, numéro absent de l'historique).
 
+## 0.25 — 06/12/2026
+- **Pastille de couleur en tableau croisé** (D10) : valeurs d'une mesure dans une pastille de la couleur de la plage atteinte ; hors plage : affichage normal
+- Fiche de la ligne (mode Tableau croisé) : « Mesure en pastille » et plages « Couleur selon la valeur » (déjà utilisées par l'indicateur)
+- Import JSON : nouvelle clé `badge_field` (nom du champ), avec `ranges`
+- Nouveau champ `badge_field_id`, sans migration ; tableaux croisés sans pastille inchangés
+
 ## 0.24 — 06/12/2026
 - **Colonne Taux en tableau croisé** (D9) : Σ numérateur ÷ Σ dénominateur en %, rapport des sommes sur chaque ligne, colonne et total (Top N : lignes affichées) ; 1 décimale ; dénominateur à 0 : tiret ; tri au clic et tri par défaut possibles, lignes sans taux toujours à la fin
 - Fiche de la ligne (mode Tableau croisé) : « Colonne Taux » avec numérateur, dénominateur et « Libellé du taux » (`ratio_label`, vide = « Taux ») ; active si numérateur et dénominateur renseignés ; place : `__tdb_ratio` dans « Pivot : Mesure », sinon dernière colonne

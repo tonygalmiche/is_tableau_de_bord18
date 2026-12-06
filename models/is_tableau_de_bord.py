@@ -411,6 +411,12 @@ class IsTableauDeBordLine(models.Model):
     )
     ratio_label = fields.Char(
         'Libellé du taux', help="Tableau croisé : titre de la colonne Taux (vide = « Taux »).")
+    badge_field_id = fields.Many2one(
+        'ir.model.fields', string='Mesure en pastille',
+        domain="[('model_id', '=', model_id), ('ttype', 'in', ['integer', 'float', 'monetary', 'boolean'])]",
+        help="Tableau croisé : valeurs de cette mesure dans une pastille de la couleur de la plage "
+             "(« Couleur selon la valeur ») ; hors plage : affichage normal.",
+    )
     graph_measure = fields.Char('Graph: Mesure', help='Champ utilisé pour la mesure du graphique. Calculé automatiquement depuis le type de mesure ci-dessus.')
     graph_groupbys = fields.Char('Graph: Groupements', help='Liste des groupements pour le graphique (ex: invoice_date:year). Calculé automatiquement à partir des champs "Regroupement 1/2" ci-dessous.')
 
@@ -1024,8 +1030,21 @@ class IsTableauDeBordLine(models.Model):
                     'denominator': self.denominator_field_ids.mapped('name'),
                     'label': self.ratio_label or 'Taux',
                 } if ratio else False,
+                # Pastille de couleur sur une mesure (plages « Couleur selon la valeur »)
+                'badge': {
+                    'measure': self.badge_field_id.name,
+                    'ranges': self._get_ranges_data(),
+                } if self.badge_field_id and self.range_ids else False,
             },
         }
+
+    def _get_ranges_data(self):
+        """Plages de couleur triées par valeur de début (vide en premier) : la dernière atteinte s'applique"""
+        self.ensure_one()
+        return [
+            {'from': r._get_value_from(), 'color': r.color}
+            for r in self.range_ids.sorted(lambda r: (r._get_value_from() is not None, r._get_value_from() or 0))
+        ]
 
     def _get_kpi_data(self, domain):
         """Valeurs de l'indicateur sur le domaine (un seul _read_group) :
@@ -1081,10 +1100,7 @@ class IsTableauDeBordLine(models.Model):
             'periods': None,
             'text': self.kpi_text or '',
             'show_count': self.show_record_count,
-            'ranges': [
-                {'from': r._get_value_from(), 'color': r.color}
-                for r in self.range_ids.sorted(lambda r: (r._get_value_from() is not None, r._get_value_from() or 0))
-            ],
+            'ranges': self._get_ranges_data(),
         }
         if period_field:
             values = [r[1] for row, r in zip(rows, results) if row[0] and r[1] is not None]

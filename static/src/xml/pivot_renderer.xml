@@ -11,6 +11,11 @@
         <xpath expr="//tbody//td[hasclass('o_pivot_cell_value')]/t[@t-if='cell.value !== undefined']" position="after">
             <div t-elif="cell.measure === '__tdb_ratio'" class="o_value">–</div>
         </xpath>
+        <!-- Pastille de couleur sur une mesure (plages de la ligne) -->
+        <xpath expr="//tbody//div[@t-else='1'][hasclass('o_value')]" position="attributes">
+            <attribute name="t-att-class">{ o_tdb_badge: !!getTdbBadgeColor(cell) }</attribute>
+            <attribute name="t-att-style">getTdbBadgeColor(cell) ? 'background-color: ' + getTdbBadgeColor(cell) : undefined</attribute>
+        </xpath>
     </t>
 
 </templates>

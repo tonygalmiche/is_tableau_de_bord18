@@ -13,6 +13,7 @@
 //   ratio                : colonne Taux = Σ numérateur ÷ Σ dénominateur en %, mesure fictive "__tdb_ratio"
 //                          (sommes lues dans le même read_group) ; rapport des sommes sur chaque ligne,
 //                          colonne et total ; dénominateur à 0 : tiret, ligne mise à la fin au tri sur le Taux
+//   badge                : mesure en pastille, couleur de la plage atteinte (« Couleur selon la valeur »)
 
 import { patch } from "@web/core/utils/patch";
 import { registry } from "@web/core/registry";
@@ -39,6 +40,22 @@ patch(PivotRenderer.prototype, {
             return registry.category("formatters").get("integer")(Math.round(cell.value));
         }
         return super.getFormattedValue(...arguments);
+    },
+
+    getTdbBadgeColor(cell) {
+        // Plages triées (vide en premier) : la dernière dont le début est atteint ; hors plage : null
+        const options = this.model._getTdbOptions();
+        const badge = options && options.badge;
+        if (!badge || cell.measure !== badge.measure || typeof cell.value !== "number") {
+            return null;
+        }
+        let color = null;
+        for (const range of badge.ranges) {
+            if (range.from === null || cell.value >= range.from) {
+                color = range.color;
+            }
+        }
+        return color;
     },
 });
 

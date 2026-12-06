@@ -195,7 +195,8 @@
                             <field name="show_record_count" invisible="kpi_text"/>
                         </group>
                     </group>
-                    <group invisible="display_mode != 'kpi'" string="Couleur selon la valeur">
+                    <group invisible="display_mode not in ('kpi', 'pivot')" string="Couleur selon la valeur">
+                        <field name="badge_field_id" options="{'no_create': True, 'no_open': True}" invisible="display_mode != 'pivot'"/>
                         <field name="range_ids" nolabel="1" colspan="2">
                             <list editable="bottom">
                                 <field name="value_from" placeholder="vide = en dessous"/>
