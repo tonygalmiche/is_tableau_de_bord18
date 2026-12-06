@@ -116,7 +116,7 @@
                                 <field name="sequence" widget="handle"/>
                                 <field name="filter_def_id" options="{'no_create': True}"/>
                                 <field name="filter_type" column_invisible="1"/>
-                                <field name="field_id" options="{'no_create': True, 'no_open': True}" domain="[('model_id', '=', parent.model_id), ('ttype', 'in', ['selection', 'many2one']) if filter_type == 'list' else (1, '=', 1), '|', ('selectable', '=', True), ('name', 'in', ['create_date', 'write_date', 'create_uid', 'write_uid'])]"/>
+                                <field name="field_id" options="{'no_create': True, 'no_open': True}" domain="[('model_id', '=', parent.model_id), ('ttype', 'not in', filter_type == 'list' and ['binary', 'boolean', 'char', 'date', 'datetime', 'float', 'html', 'integer', 'json', 'many2many', 'many2one_reference', 'monetary', 'one2many', 'properties', 'properties_definition', 'reference', 'text'] or []), '|', ('selectable', '=', True), ('name', 'in', ['create_date', 'write_date', 'create_uid', 'write_uid'])]"/>
                             </list>
                         </field>
                     </group>
