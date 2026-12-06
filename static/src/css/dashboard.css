@@ -198,6 +198,8 @@
         linear-gradient(to right, rgba(113, 75, 103, 0.15) 1px, transparent 1px),
         linear-gradient(to bottom, rgba(113, 75, 103, 0.15) 1px, transparent 1px);
     background-size: calc((100% + 8px) / 60) 108px;
+    /* Traits au milieu des écarts de 8 px : même marge à gauche et à droite des tuiles */
+    background-position: -4px -4px;
 }
 
 .o_tdb_arranging .o_tdb_tile {
