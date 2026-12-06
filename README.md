@@ -317,7 +317,7 @@ Les domaines et contextes des recherches enregistrées sont respectés :
 ## 📝 Notes de version
 
 ### Version 0.21 (18.0.2.0.21)
-- **Infobulle de la barre entière** (D5) : barres empilées avec plusieurs séries, dans toutes les vues graphiques d'Odoo ; période, valeur de chaque série (séries à 0 masquées), total (`graph_bar_patch.js`)
+- **Infobulle de la barre entière** (D5) : barres empilées avec plusieurs séries, dans toutes les vues graphiques d'Odoo ; à côté de la barre ; période, valeur de chaque série dans l'ordre de la pile (séries à 0 masquées, segment survolé sur fond gris), total (`graph_bar_patch.js`)
 - **Total au-dessus des barres** (D6) : option de la ligne « Afficher les totaux » (`graph_show_totals`, graphique en barres) ; barres empilées : total de la pile ; format de la vue
 - Import JSON : clé `graph_show_totals`
 - Sans migration ; option non cochée : graphiques inchangés (sauf l'infobulle des barres empilées)
