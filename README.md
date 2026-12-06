@@ -316,6 +316,10 @@ Les domaines et contextes des recherches enregistrées sont respectés :
 
 ## 📝 Notes de version
 
+### Version 0.19 (18.0.2.0.19)
+- **Import JSON : image du tableau** : clé `image` (texte SVG, ou image en base64) et clé `image_only` (« Afficher uniquement l'image dans la vignette »)
+- Sans migration
+
 ### Version 0.18 (18.0.2.0.18)
 - **Couleur fixe par valeur** (D4) : menu « Couleurs des graphiques » (gestionnaires), réglage global modèle / champ / valeur / couleur (nouveau modèle `is.tableau.de.bord.color`)
 - Patch de toutes les vues graphiques d'Odoo (`graph_colors_patch.js`) : barres et courbes avec 2 regroupements ou plus (couleur de la série), camemberts (couleur de la part, légende comprise) ; valeur sans réglage : couleur d'Odoo

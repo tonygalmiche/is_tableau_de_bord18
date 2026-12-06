@@ -43,7 +43,21 @@ LINE_FIELD_KEYS = {
 FIELD_KEYS = ['field_name', 'field_label', 'visible', 'sort_order', 'sort_direction']
 
 # Clés connues, autres que les réglages
-DASHBOARD_OTHER_KEYS = ['format', 'name', 'description', 'color', 'filters', 'lines', 'colors']
+DASHBOARD_OTHER_KEYS = ['format', 'name', 'description', 'color', 'filters', 'lines', 'colors', 'image', 'image_only']
+
+
+def _image_data(image):
+    """Image du tableau (clé image) : texte SVG ("<svg …>") ou image en base64 -> base64 du champ image, sinon None"""
+    if not isinstance(image, str) or not image.strip():
+        return None
+    image = image.strip()
+    if image.startswith('<'):
+        return base64.b64encode(image.encode()) if '<svg' in image else None
+    try:
+        base64.b64decode(image, validate=True)
+    except ValueError:
+        return None
+    return image.encode()
 LINE_OTHER_KEYS = ['name', 'model', 'domain', 'fields', 'line_filters']
 
 # Champs de la ligne qui contiennent des noms de champs (séparés par des virgules, ':' pour la période)
@@ -106,6 +120,8 @@ class IsTableauDeBord(models.Model):
         if not data.get('name'):
             errors.append(_("Nom du tableau de bord manquant"))
         ignored += ['%s' % k for k in data if k not in DASHBOARD_OTHER_KEYS]
+        if data.get('image') and _image_data(data['image']) is None:
+            errors.append(_("image invalide (texte SVG ou image en base64)"))
 
         # Couleurs fixes des graphiques : [{"model", "field", "value", "color"}, …] ("value" absent ou null = non renseigné)
         if 'colors' in data and 'is.tableau.de.bord.color' in self.env:
@@ -251,6 +267,9 @@ class IsTableauDeBord(models.Model):
         }
         if isinstance(data.get('color'), int):
             vals['color'] = data['color']
+        if data.get('image'):
+            vals['image'] = _image_data(data['image'])
+            vals['image_only'] = bool(data.get('image_only'))
         tableau = self.create(vals)
         if data.get('colors') and 'is.tableau.de.bord.color' in self.env:
             self.env['is.tableau.de.bord.color']._import_json_colors(data['colors'])
