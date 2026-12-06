@@ -575,17 +575,31 @@ export class DashboardFormController extends FormController {
         el.classList.add('o_tdb_dragging');
     }
 
-    // Case visée (ligne, colonne) d'après la position de la souris
+    // Case visée (ligne, colonne) d'après la position de la souris.
+    // Aimant : colonne calée sur la plus proche parmi les multiples de la largeur de la tuile
+    // et les bords gauche et droit des autres tuiles
     dropCell(ev) {
         const { tile, offsetX, offsetY } = this.drag;
         const rect = this.gridElement.getBoundingClientRect();
         const columnPitch = (rect.width + GRID_GAP) / GRID_COLUMNS;
-        const colonne = Math.round((ev.clientX - offsetX - rect.left) / columnPitch);
+        const rawColonne = (ev.clientX - offsetX - rect.left) / columnPitch;
         const ligne = Math.round((ev.clientY - offsetY - rect.top) / GRID_ROW_PITCH);
-        return {
-            ligne: Math.max(0, ligne),
-            colonne: Math.min(Math.max(0, colonne), GRID_COLUMNS - tile.w),
-        };
+        const candidates = [];
+        for (let c = 0; c + tile.w <= GRID_COLUMNS; c += tile.w) {
+            candidates.push(c);
+        }
+        for (const other of this.gridTiles) {
+            if (other !== tile) {
+                candidates.push(other.colonne, other.colonne + other.w);
+            }
+        }
+        let colonne = 0;
+        for (const c of candidates) {
+            if (c + tile.w <= GRID_COLUMNS && Math.abs(c - rawColonne) < Math.abs(colonne - rawColonne)) {
+                colonne = c;
+            }
+        }
+        return { ligne: Math.max(0, ligne), colonne };
     }
 
     onGridDragOver(ev) {
