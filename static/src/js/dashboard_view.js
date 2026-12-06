@@ -53,6 +53,15 @@ function refreshListFilterLabel(input, choices) {
     button.classList.toggle("tdb-list-filter-active", label !== "Tous");
 }
 
+/** Croix « Tout afficher » visible seulement si un filtre est actif */
+function refreshResetButton() {
+    const button = document.getElementById("reset_filters_btn");
+    if (button) {
+        const active = [...document.querySelectorAll(".dashboard-filter-input")].some((input) => input.value.trim());
+        button.classList.toggle("d-none", !active);
+    }
+}
+
 /** Ouvre la liste à cocher ; onChange appelé à la fermeture si la sélection a changé */
 function openListFilterDropdown(button, input, choices, onChange) {
     document.querySelectorAll(".tdb-list-filter-dropdown").forEach((d) => d.close());
@@ -275,6 +284,7 @@ export class DashboardFormController extends FormController {
         document.querySelectorAll('.dashboard-filter-input[data-filter-type="list"]').forEach((input) => {
             refreshListFilterLabel(input, this.listChoices[input.dataset.filterId]);
         });
+        refreshResetButton();
         
         // Attendre que le formulaire soit complètement chargé
         setTimeout(() => {
@@ -398,8 +408,8 @@ export class DashboardFormController extends FormController {
             <button class="btn btn-primary btn-sm px-3" id="apply_filters_btn" style="font-size: 12px; height: 28px;">
                 <i class="fa fa-search"></i>
             </button>
-            <button class="btn btn-secondary btn-sm" id="reset_filters_btn" style="font-size: 12px; height: 28px;" title="Remettre tous les filtres à zéro">
-                <i class="fa fa-eraser"></i> Tout afficher
+            <button class="btn btn-link btn-sm text-muted px-1 d-none" id="reset_filters_btn" style="font-size: 14px; height: 28px;" title="Tout afficher (remettre les filtres à zéro)">
+                <i class="fa fa-times"></i>
             </button>
         `;
         
@@ -515,6 +525,8 @@ export class DashboardFormController extends FormController {
             filtersDict[filterId] = value;
         });
         
+        refreshResetButton();
+
         // Sauvegarder les filtres
         this.saveFilters(filtersDict);
         
