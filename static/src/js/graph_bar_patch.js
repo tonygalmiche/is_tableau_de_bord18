@@ -70,13 +70,32 @@ patch(GraphRenderer.prototype, {
         items.push({ label: _t("Total"), value: this.formatValue(total, allIntegers, widget), boxColor: "transparent" });
         rows.push(null);
         this._tdbTooltipRows = rows;
+        this._tdbTooltipBar = { datasetIndex: points[0].datasetIndex, index };
         return items;
     },
 
     customTooltip() {
         this._tdbTooltipRows = null;
+        this._tdbTooltipBar = null;
         super.customTooltip(...arguments);
         this._tdbHighlightRow();
+    },
+
+    // Infobulle à côté de la barre (à droite, sinon à gauche) au lieu d'au-dessus : la barre reste visible
+    fixTooltipLeftPosition(tooltip, x) {
+        const bar = this._tdbTooltipBar;
+        const element = bar && this.chart.getDatasetMeta(bar.datasetIndex).data[bar.index];
+        if (!element) {
+            return super.fixTooltipLeftPosition(...arguments);
+        }
+        const gap = 6;
+        const tooltipWidth = tooltip.clientWidth;
+        const { left: minLeft, right: maxRight } = this.chart.chartArea;
+        let left = element.x + element.width / 2 + gap;
+        if (left + tooltipWidth > maxRight) {
+            left = element.x - element.width / 2 - gap - tooltipWidth;
+        }
+        tooltip.style.left = `${Math.floor(Math.max(left, minLeft + 2))}px`;
     },
 
     // Ligne du segment survolé sur fond gris (l'infobulle n'est pas redessinée d'un segment à l'autre
