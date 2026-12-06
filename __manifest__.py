@@ -6,7 +6,7 @@
   # entrée dans "Notes de version" du README.md, 3) si une migration de données est
   # nécessaire, créer migrations/<version>/post-migrate.py (le dossier doit correspondre
   # exactement à cette version pour être exécuté).
-  "version"   : "18.0.2.0.17",
+  "version"   : "18.0.2.0.18",
   "author"    : "InfoSaône / Tony Galmiche",
   "maintainer": "InfoSaône",
   "website"   : "http://www.infosaone.com",
@@ -37,12 +37,14 @@ Fonctionnalités :
   'views/ir_filters_views.xml',
   'views/is_tableau_de_bord_views.xml',
   'views/is_tableau_de_bord_json_views.xml',
+  'views/is_tableau_de_bord_color_views.xml',
   ],   
    'assets': {
         'web.assets_backend': [
             'is_tableau_de_bord18/static/src/css/dashboard.css',
             'is_tableau_de_bord18/static/src/scss/kanban_view.scss',
             'is_tableau_de_bord18/static/src/js/graph_patch.js',
+            'is_tableau_de_bord18/static/src/js/graph_colors_patch.js',
             'is_tableau_de_bord18/static/src/js/pivot_patch.js',
             'is_tableau_de_bord18/static/src/js/dashboard_view.js',
             'is_tableau_de_bord18/static/src/js/custom_favorite_item.js',

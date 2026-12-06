@@ -43,7 +43,7 @@ LINE_FIELD_KEYS = {
 FIELD_KEYS = ['field_name', 'field_label', 'visible', 'sort_order', 'sort_direction']
 
 # Clés connues, autres que les réglages
-DASHBOARD_OTHER_KEYS = ['format', 'name', 'description', 'color', 'filters', 'lines']
+DASHBOARD_OTHER_KEYS = ['format', 'name', 'description', 'color', 'filters', 'lines', 'colors']
 LINE_OTHER_KEYS = ['name', 'model', 'domain', 'fields', 'line_filters']
 
 # Champs de la ligne qui contiennent des noms de champs (séparés par des virgules, ':' pour la période)
@@ -106,6 +106,17 @@ class IsTableauDeBord(models.Model):
         if not data.get('name'):
             errors.append(_("Nom du tableau de bord manquant"))
         ignored += ['%s' % k for k in data if k not in DASHBOARD_OTHER_KEYS]
+
+        # Couleurs fixes des graphiques : [{"model", "field", "value", "color"}, …] ("value" absent ou null = non renseigné)
+        if 'colors' in data and 'is.tableau.de.bord.color' in self.env:
+            colors = data['colors'] if isinstance(data['colors'], list) else None
+            if colors is None or any(not isinstance(c, dict) or not c.get('color') or not c.get('model') or not c.get('field')
+                                     for c in colors):
+                errors.append(_("colors invalide (liste de {model, field, value, color})"))
+            else:
+                for c in colors:
+                    if c['model'] not in self.env or c['field'] not in self.env[c['model']]._fields:
+                        errors.append(_("colors : champ %s.%s inconnu") % (c['model'], c['field']))
 
         filter_names = []
         for f in data.get('filters') or []:
@@ -241,6 +252,8 @@ class IsTableauDeBord(models.Model):
         if isinstance(data.get('color'), int):
             vals['color'] = data['color']
         tableau = self.create(vals)
+        if data.get('colors') and 'is.tableau.de.bord.color' in self.env:
+            self.env['is.tableau.de.bord.color']._import_json_colors(data['colors'])
         filter_by_name = {f.name: f for f in tableau.filter_def_ids}
 
         line_model = self.env['is.tableau.de.bord.line']

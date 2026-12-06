@@ -316,6 +316,13 @@ Les domaines et contextes des recherches enregistrées sont respectés :
 
 ## 📝 Notes de version
 
+### Version 0.18 (18.0.2.0.18)
+- **Couleur fixe par valeur** (D4) : menu « Couleurs des graphiques » (gestionnaires), réglage global modèle / champ / valeur / couleur (nouveau modèle `is.tableau.de.bord.color`)
+- Patch de toutes les vues graphiques d'Odoo (`graph_colors_patch.js`) : barres et courbes avec 2 regroupements ou plus (couleur de la série), camemberts (couleur de la part, légende comprise) ; valeur sans réglage : couleur d'Odoo
+- Valeur : sélection = valeur technique, many2one = nom affiché, vide = non renseigné
+- Import JSON : clé `colors` (liste de `{model, field, value, color}`), couleurs créées si absentes, réglage existant gardé
+- Sans migration ; sans réglage, graphiques inchangés
+
 ### Version 0.17 (18.0.2.0.17)
 - **Indicateur par période** (D8) : « Par période » (champ date + période) et « Calcul sur les périodes » (Moyenne, Médiane) ; mesure de chaque période dans un seul `_read_group` regroupé, puis moyenne ou médiane (périodes sans valeur ou sans date écartées) ; variable `{periods}` dans le texte
 - Largeurs « Deux tiers » (40 colonnes), « Trois quarts » (45), « Quatre cinquièmes » (48)
