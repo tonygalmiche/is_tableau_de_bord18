@@ -318,8 +318,9 @@ Les domaines et contextes des recherches enregistrées sont respectés :
 
 ### Version 0.22 (18.0.2.0.22)
 - **Anneau avec la valeur au centre** (D7) : option de la ligne « Anneau » (`graph_doughnut`, graphique en camembert) ; total de la mesure au centre (parts visibles), au format de la vue, taille adaptée au trou (`graph_doughnut_patch.js`)
+- Couleurs fixes (D4) : parts du camembert dans l'ordre du réglage (sélection : ordre de la liste de choix, « Aucun » à la fin), au lieu de l'ordre des valeurs techniques ; sauf tri sur le total
 - Import JSON : clé `graph_doughnut`
-- Sans migration ; option non cochée : camemberts inchangés
+- Sans migration ; option non cochée : camemberts inchangés (sauf l'ordre des parts d'un champ réglé)
 
 ### Version 0.21 (18.0.2.0.21)
 - **Infobulle de la barre entière** (D5) : barres empilées avec plusieurs séries, dans toutes les vues graphiques d'Odoo ; à côté de la barre ; période, valeur de chaque série dans l'ordre de la pile (séries à 0 masquées, segment survolé sur fond gris), total (`graph_bar_patch.js`)

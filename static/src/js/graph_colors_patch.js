@@ -5,6 +5,7 @@
 //   barres et courbes avec 2 regroupements ou plus : couleur de la série d'après sa valeur (2e regroupement et suivants)
 //   camembert : couleur de chaque part d'après sa valeur
 //   ordre des séries (barres, courbes) : ordre du réglage du 2e regroupement, et non ordre d'apparition
+//   ordre des parts (camembert) : ordre du réglage du 1er regroupement, sauf tri sur le total
 // Valeur sans réglage : couleur d'Odoo. Réglage lu une fois par chargement de la page.
 
 import { onWillStart } from "@odoo/owl";
@@ -133,13 +134,60 @@ patch(GraphRenderer.prototype, {
         return data;
     },
 
-    getPieChartData() {
-        const data = super.getPieChartData(...arguments);
-        // Libellé d'une part -> valeurs brutes de ses regroupements
+    // Libellé d'une part (camembert) -> valeurs brutes de ses regroupements
+    _tdbRawByLabel() {
         const rawByLabel = {};
         for (const dataPoint of this.model.dataPoints || []) {
             rawByLabel[dataPoint.labels.join(SEP)] = JSON.parse(dataPoint.identifier);
         }
+        return rawByLabel;
+    },
+
+    // Parts du camembert dans l'ordre du réglage du 1er regroupement (sélection : ordre de la liste de choix ;
+    // vide à la fin), au lieu de l'ordre d'Odoo (valeurs techniques). Sauf tri demandé (sur le total).
+    // Tri en place des libellés et des tableaux parallèles de chaque série.
+    _tdbSortPieLabels() {
+        const setting = this._tdbFieldSetting(0);
+        const data = this.model.data;
+        const tdbOptions = this.model._getTdbOptions && this.model._getTdbOptions();
+        if (!setting || !data || !data.labels || data.labels.length < 2 || this.model.metaData.order
+            || (tdbOptions && tdbOptions.sort_by === "total")) {
+            return;
+        }
+        const order = setting.order;
+        const rawByLabel = this._tdbRawByLabel();
+        const rank = (label) => {
+            const raw = rawByLabel[label];
+            if (!raw || !raw[0]) {
+                return order.length;
+            }
+            const index = order.indexOf(colorKey(Object.values(raw[0])[0]));
+            return index < 0 ? order.length - 1.5 : index;
+        };
+        const count = data.labels.length;
+        const indexes = [...Array(count).keys()];
+        indexes.sort((a, b) => rank(data.labels[a]) - rank(data.labels[b]) || a - b);
+        if (indexes.every((value, index) => value === index)) {
+            return;
+        }
+        const reorder = (array) => {
+            if (Array.isArray(array) && array.length >= count) {
+                const sorted = indexes.map((index) => array[index]);
+                array.splice(0, count, ...sorted);
+            }
+        };
+        reorder(data.labels);
+        for (const dataset of data.datasets || []) {
+            reorder(dataset.data);
+            reorder(dataset.domains);
+            reorder(dataset.trueLabels);
+        }
+    },
+
+    getPieChartData() {
+        this._tdbSortPieLabels();
+        const data = super.getPieChartData(...arguments);
+        const rawByLabel = this._tdbRawByLabel();
         const colors = data.labels.map((label) => (rawByLabel[label] ? this._tdbColorOf(rawByLabel[label], 0) : null));
         if (!colors.some(Boolean)) {
             return data;
