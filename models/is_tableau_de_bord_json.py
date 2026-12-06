@@ -137,7 +137,7 @@ class IsTableauDeBord(models.Model):
         filter_names = []
         for f in data.get('filters') or []:
             filter_names.append(f.get('name'))
-            if f.get('type') not in ('text', 'date'):
+            if f.get('type') not in ('text', 'date', 'list'):
                 errors.append(_("Filtre « %s » : type %s inconnu") % (f.get('name'), f.get('type')))
 
         for num, line in enumerate(data.get('lines') or [], 1):

@@ -2,6 +2,13 @@
 
 Module `is_tableau_de_bord18`. Version 0.N = `18.0.2.0.N` dans le manifeste. Date : premier commit de la version (0.3 et 0.4 : premier commit du dépôt, numéro absent de l'historique).
 
+## 0.23 — 06/12/2026
+- **Filtre de type Liste** (D3) : bouton du filtre (« Tous », la valeur, « N choisis ») et liste à cocher, choix multiple ; sélection : libellés dans l'ordre du champ ; many2one : enregistrements présents dans les données des lignes ; « Non renseigné » = champ vide ; valeur mémorisée en liste JSON (`filter_value`)
+- Contrôle : filtre Liste relié à un champ sélection ou many2one, le même (ou la même liste de valeurs) sur toutes les lignes ; champs proposés limités dans la fiche de la ligne
+- Bouton **Tout afficher** : tous les filtres remis à zéro
+- Import JSON : filtre `"type": "list"`
+- Sans migration ; filtres Texte et Date inchangés
+
 ## 0.22 — 06/12/2026
 - **Anneau avec la valeur au centre** (D7) : type de graphique « Anneau » (`graph_chart_type` = `doughnut`, vue Odoo en camembert) ; total de la mesure au centre (parts visibles), au format de la vue, taille adaptée au trou (`graph_doughnut_patch.js`) ; texte sous le total : champ « Texte sous le chiffre » (`kpi_text`, texte simple)
 - Légende de l'anneau : pourcentage et valeur de chaque part visible (« GP  23,9 % · 166 »)

@@ -42,10 +42,29 @@ class TableauDeBordController(http.Controller):
                 field_name = line_filter.field_id.name
                 field_type = line_filter.field_id.ttype
                 filter_type = line_filter.filter_def_id.filter_type
+                if filter_type == 'list':
+                    domain.extend(self._parse_list_filter(field_name, filter_value))
+                    continue
                 parsed = self._parse_filter_value(field_name, field_type, filter_value, filter_type)
                 if parsed:
                     domain.extend(parsed)
         return domain
+
+    def _parse_list_filter(self, field_name, filter_value):
+        """Filtre Liste : valeur = liste JSON des valeurs cochées, false = « Non renseigné »"""
+        try:
+            values = json.loads(filter_value)
+        except (ValueError, TypeError):
+            return []
+        if not isinstance(values, list) or not values:
+            return []
+        filled = [v for v in values if v is not False and v is not None]
+        empty = len(filled) < len(values)
+        if filled and empty:
+            return ['|', (field_name, 'in', filled), (field_name, '=', False)]
+        if empty:
+            return [(field_name, '=', False)]
+        return [(field_name, 'in', filled)]
 
     def _parse_filter_value(self, field_name, field_type, filter_value, filter_type='text'):
         """Parse une valeur de filtre avec support des opérateurs avancés
@@ -329,6 +348,14 @@ class TableauDeBordController(http.Controller):
         """Récupère les derniers filtres saisis pour l'utilisateur courant"""
         filters_dict = request.env['is.tableau.de.bord.mem.filter'].get_filters(dashboard_id)
         return {'filters': filters_dict}
+
+    @http.route('/tableau_de_bord/get_list_choices/<int:dashboard_id>', type='json', auth='user')
+    def get_list_choices(self, dashboard_id):
+        """Valeurs proposées des filtres de type Liste"""
+        dashboard = request.env['is.tableau.de.bord'].browse(dashboard_id)
+        if not dashboard.exists():
+            return {}
+        return dashboard.get_list_choices()
 
     @http.route('/tableau_de_bord/get_line_data/<int:line_id>', type='json', auth='user')
     def get_line_data(self, line_id, **kwargs):

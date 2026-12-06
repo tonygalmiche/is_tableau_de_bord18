@@ -17,6 +17,86 @@ const GRID_ROW_PITCH = GRID_ROW + GRID_GAP;
 // Largeur de la ligne (valeur du champ width) -> nombre de colonnes (comme GRID_WIDTHS côté Python)
 const GRID_WIDTHS = { 12: 60, 80: 48, 9: 45, 8: 40, 6: 30, 4: 20, 3: 15, 20: 12, 2: 10 };
 
+// ------------------------------------------------------------------
+// Filtre de type Liste : valeur = liste JSON des valeurs cochées (false = « Non renseigné »),
+// gardée dans un champ caché .dashboard-filter-input comme les autres filtres
+// ------------------------------------------------------------------
+
+function escapeHtml(text) {
+    return String(text ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function listFilterValues(input) {
+    try {
+        const values = JSON.parse(input.value || "[]");
+        return Array.isArray(values) ? values : [];
+    } catch {
+        return [];
+    }
+}
+
+/** Texte du bouton : « Tous », la valeur choisie ou « N choisis » */
+function refreshListFilterLabel(input, choices) {
+    const button = document.querySelector(`.tdb-list-filter-btn[data-filter-id="${input.dataset.filterId}"]`);
+    if (!button) {
+        return;
+    }
+    const values = listFilterValues(input);
+    let label = "Tous";
+    if (values.length === 1) {
+        const choice = (choices || []).find((c) => c.value === values[0]);
+        label = choice ? choice.label : "1 choisi";
+    } else if (values.length > 1) {
+        label = `${values.length} choisis`;
+    }
+    button.querySelector(".tdb-list-filter-label").textContent = label;
+    button.classList.toggle("tdb-list-filter-active", values.length > 0);
+}
+
+/** Ouvre la liste à cocher ; onChange appelé à la fermeture si la sélection a changé */
+function openListFilterDropdown(button, input, choices, onChange) {
+    document.querySelectorAll(".tdb-list-filter-dropdown").forEach((d) => d.close());
+    const initial = input.value;
+    const selected = listFilterValues(input).map((v) => JSON.stringify(v));
+    const dropdown = document.createElement("div");
+    dropdown.className = "tdb-list-filter-dropdown dropdown-menu show";
+    dropdown.dataset.filterId = input.dataset.filterId;
+    dropdown.innerHTML = (choices || []).map((choice, index) => `
+        <label class="dropdown-item d-flex align-items-center gap-2 mb-0">
+            <input type="checkbox" class="form-check-input mt-0" data-index="${index}"
+                   ${selected.includes(JSON.stringify(choice.value)) ? "checked" : ""}/>
+            <span class="${choice.value === false ? "text-muted fst-italic" : ""}">${escapeHtml(choice.label)}</span>
+        </label>`).join("");
+    const rect = button.getBoundingClientRect();
+    dropdown.style.cssText = `position: fixed; top: ${rect.bottom + 2}px; left: ${rect.left}px; z-index: 1060; max-height: 60vh; overflow-y: auto;`;
+    dropdown.addEventListener("change", () => {
+        const values = [...dropdown.querySelectorAll("input:checked")].map((cb) => choices[cb.dataset.index].value);
+        input.value = values.length ? JSON.stringify(values) : "";
+        refreshListFilterLabel(input, choices);
+    });
+    const onOutside = (ev) => {
+        if (!dropdown.contains(ev.target) && !button.contains(ev.target)) {
+            dropdown.close();
+        }
+    };
+    const onKey = (ev) => {
+        if (ev.key === "Escape" || ev.key === "Enter") {
+            dropdown.close();
+        }
+    };
+    dropdown.close = () => {
+        document.removeEventListener("mousedown", onOutside, true);
+        document.removeEventListener("keydown", onKey);
+        dropdown.remove();
+        if (input.value !== initial && document.body.contains(button)) {
+            onChange();
+        }
+    };
+    document.addEventListener("mousedown", onOutside, true);
+    document.addEventListener("keydown", onKey);
+    document.body.appendChild(dropdown);
+}
+
 function tilesOverlap(a, b) {
     return a.ligne < b.ligne + b.h && b.ligne < a.ligne + a.h && a.colonne < b.colonne + b.w && b.colonne < a.colonne + a.w;
 }
@@ -155,11 +235,27 @@ export class DashboardFormController extends FormController {
         // Vérifier si l'utilisateur est gestionnaire
         await this.checkUserPermissions();
         
+        // Valeurs proposées des filtres de type Liste
+        this.listChoices = {};
+        const dashboardId = this.model?.root?.resId;
+        const hasListFilter = (this.model?.root?.data?.filter_def_ids?.records || [])
+            .some((r) => r.data.filter_type === 'list');
+        if (dashboardId && hasListFilter) {
+            try {
+                this.listChoices = await rpc("/tableau_de_bord/get_list_choices/" + dashboardId) || {};
+            } catch (error) {
+                console.error("[TDB] Valeurs des filtres Liste:", error);
+            }
+        }
+
         // Créer les inputs de filtres
         this.createFilterInputs();
-        
+
         // Charger les filtres mémorisés pour cet utilisateur
         await this.loadSavedFilters();
+        document.querySelectorAll('.dashboard-filter-input[data-filter-type="list"]').forEach((input) => {
+            refreshListFilterLabel(input, this.listChoices[input.dataset.filterId]);
+        });
         
         // Attendre que le formulaire soit complètement chargé
         setTimeout(() => {
@@ -184,7 +280,21 @@ export class DashboardFormController extends FormController {
             const filterId = filterDefRecord.resId || filterDef.id;
             const filterName = filterDef.name || 'Filtre';
             const filterType = filterDef.filter_type || 'text';
-            
+
+            if (filterType === 'list') {
+                html += `
+                    <div class="d-inline-flex align-items-center bg-light rounded px-2 py-1" style="border: 1px solid #ced4da;">
+                        <span class="text-muted me-1" style="font-size: 12px;">${escapeHtml(filterName)}</span>
+                        <button type="button" class="tdb-list-filter-btn" data-filter-id="${filterId}">
+                            <span class="tdb-list-filter-label">Tous</span> <i class="fa fa-caret-down"></i>
+                        </button>
+                        <input type="hidden" class="dashboard-filter-input" id="dashboard_filter_${filterId}"
+                               data-filter-id="${filterId}" data-filter-type="list"/>
+                    </div>
+                `;
+                continue;
+            }
+
             const inputType = 'text';
             let placeholder = '';
             let helpContent = '';
@@ -269,6 +379,9 @@ export class DashboardFormController extends FormController {
             <button class="btn btn-primary btn-sm px-3" id="apply_filters_btn" style="font-size: 12px; height: 28px;">
                 <i class="fa fa-search"></i>
             </button>
+            <button class="btn btn-secondary btn-sm" id="reset_filters_btn" style="font-size: 12px; height: 28px;" title="Remettre tous les filtres à zéro">
+                <i class="fa fa-eraser"></i> Tout afficher
+            </button>
         `;
         
         container.innerHTML = html;
@@ -296,6 +409,37 @@ export class DashboardFormController extends FormController {
             const applyBtn = document.getElementById('apply_filters_btn');
             if (applyBtn) {
                 applyBtn.addEventListener('click', () => {
+                    this.applyFilters();
+                });
+            }
+
+            // Filtres de type Liste : ouverture / fermeture de la liste à cocher
+            const listChoices = this.listChoices || {};
+            document.querySelectorAll('.tdb-list-filter-btn').forEach(button => {
+                button.addEventListener('click', () => {
+                    const open = document.querySelector('.tdb-list-filter-dropdown');
+                    const sameButton = open && open.dataset.filterId === button.dataset.filterId;
+                    if (open) {
+                        open.close();
+                    }
+                    if (!sameButton) {
+                        const input = document.getElementById(`dashboard_filter_${button.dataset.filterId}`);
+                        openListFilterDropdown(button, input, listChoices[button.dataset.filterId], () => this.applyFilters());
+                    }
+                });
+            });
+
+            // « Tout afficher » : tous les filtres remis à zéro
+            const resetBtn = document.getElementById('reset_filters_btn');
+            if (resetBtn) {
+                resetBtn.addEventListener('click', () => {
+                    document.querySelectorAll('.tdb-list-filter-dropdown').forEach(d => d.close());
+                    document.querySelectorAll('.dashboard-filter-input').forEach(input => {
+                        input.value = '';
+                        if (input.dataset.filterType === 'list') {
+                            refreshListFilterLabel(input, listChoices[input.dataset.filterId]);
+                        }
+                    });
                     this.applyFilters();
                 });
             }

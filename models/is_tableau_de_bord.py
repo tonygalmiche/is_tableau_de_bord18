@@ -202,6 +202,38 @@ class IsTableauDeBord(models.Model):
         """Vérifier si l'utilisateur actuel est un gestionnaire de tableau de bord"""
         return self.env.user.has_group('is_tableau_de_bord18.group_tableau_de_bord_manager')
 
+    def get_list_choices(self):
+        """Valeurs proposées des filtres de type Liste : {filter_def_id: [{value, label}, ...]}.
+        Sélection : libellés dans l'ordre du champ. Many2one : enregistrements présents dans
+        les données des lignes, triés par nom. « Non renseigné » (False) en dernier."""
+        self.ensure_one()
+        result = {}
+        for filter_def in self.filter_def_ids.filtered(lambda f: f.filter_type == 'list'):
+            line_filters = filter_def.line_filter_ids.filtered(lambda lf: lf.field_id)
+            choices = []
+            if line_filters:
+                first = line_filters[0].field_id
+                if first.ttype == 'selection':
+                    field = self.env[first.model]._fields[first.name]
+                    choices = [{'value': key, 'label': label}
+                               for key, label in field._description_selection(self.env)]
+                elif first.ttype == 'many2one':
+                    records = self.env[first.relation]
+                    for lf in line_filters:
+                        try:
+                            groups = self.env[lf.field_id.model]._read_group(
+                                lf.line_id._get_domain(), [lf.field_id.name])
+                        except Exception:
+                            _logger.warning("Valeurs du filtre %s illisibles sur la ligne %s", filter_def.name, lf.line_id.id)
+                            continue
+                        for (record,) in groups:
+                            records |= record
+                    choices = [{'value': r.id, 'label': r.display_name}
+                               for r in records.sorted(lambda r: (r.display_name or '').lower())]
+            choices.append({'value': False, 'label': 'Non renseigné'})
+            result[filter_def.id] = choices
+        return result
+
     @api.model
     def action_open_tableaux_de_bord(self):
         """Action pour ouvrir les tableaux de bord selon les droits de l'utilisateur"""
@@ -1249,7 +1281,39 @@ class IsTableauDeBordFilterDef(models.Model):
     filter_type = fields.Selection([
         ('text', 'Texte'),
         ('date', 'Date'),
+        ('list', 'Liste'),
     ], string='Type de données', required=True, default='text')
+    line_filter_ids = fields.One2many('is.tableau.de.bord.line.filter', 'filter_def_id', string='Champs reliés')
+
+    @staticmethod
+    def _list_field_key(field):
+        """Ce qui doit être identique sur toutes les lignes d'un filtre Liste (None si champ refusé)"""
+        if field.ttype == 'selection':
+            selection = field.env[field.model]._fields[field.name]._description_selection(field.env)
+            return ('selection', tuple(key for key, _label in selection))
+        if field.ttype == 'many2one':
+            return ('many2one', field.relation)
+        return None
+
+    @api.constrains('filter_type')
+    def _check_list_fields(self):
+        """Filtre Liste : champ sélection ou many2one, le même (ou la même liste de valeurs) sur toutes les lignes"""
+        for filter_def in self.filtered(lambda f: f.filter_type == 'list'):
+            line_filters = filter_def.line_filter_ids.filtered(lambda lf: lf.field_id)
+            if not line_filters:
+                continue
+            first = line_filters[0].field_id
+            expected = self._list_field_key(first)
+            for lf in line_filters:
+                key = self._list_field_key(lf.field_id)
+                if key is None:
+                    raise ValidationError(
+                        "Ligne « %s » : le filtre Liste « %s » doit être relié à un champ de type sélection ou many2one "
+                        "(champ %s)" % (lf.line_id.name, filter_def.name, lf.field_id.field_description))
+                if key != expected:
+                    raise ValidationError(
+                        "Ligne « %s » : le filtre « %s » doit être relié à %s (%s), comme les autres lignes"
+                        % (lf.line_id.name, filter_def.name, first.field_description, first.name))
 
 
 class IsTableauDeBordLineFilter(models.Model):
@@ -1263,6 +1327,11 @@ class IsTableauDeBordLineFilter(models.Model):
                                      domain="[('tableau_id', '=', parent.tableau_id)]")
     field_id = fields.Many2one('ir.model.fields', string='Champ du modèle', required=True, ondelete='cascade',
                                 domain="[('model_id', '=', parent.model_id)]")
+    filter_type = fields.Selection(related='filter_def_id.filter_type')
+
+    @api.constrains('field_id', 'filter_def_id')
+    def _check_list_fields(self):
+        self.filter_def_id._check_list_fields()
 
 
 class IsTableauDeBordMemFilter(models.Model):

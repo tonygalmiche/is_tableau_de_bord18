@@ -85,6 +85,11 @@ Le module **is_tableau_de_bord18** est un module développé par InfoSaône perm
 - Mode édition pour les gestionnaires
 - Mode consultation pour les utilisateurs
 
+#### Filtres du tableau
+- Types : Texte, Date, Liste ; chaque ligne relie le filtre à un de ses champs ; valeur mémorisée par utilisateur
+- **Liste** : cases à cocher (choix multiple), champ sélection ou many2one, le même sur toutes les lignes (contrôlé à l'enregistrement) ; valeurs : libellés de la sélection, ou enregistrements présents dans les données ; « Non renseigné » = champ vide
+- Bouton **Tout afficher** : tous les filtres remis à zéro
+
 ### 6. Import JSON
 
 - Menu **Tableaux de bord / Importer un tableau de bord (JSON)** (gestionnaires) : fichier ou texte JSON, crée un nouveau tableau de bord, sans favori.
