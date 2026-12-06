@@ -108,7 +108,7 @@
                         </group>
                     </group>
                     <group string="Domaine" invisible="not model_id">
-                        <field name="domain" widget="domain" options="{'model': 'model_name'}" nolabel="1" colspan="2"/>
+                        <field name="domain" widget="domain" options="{'model': 'model_name', 'allow_expressions': True}" nolabel="1" colspan="2"/>
                     </group>
                     <group string="Association des filtres">
                         <field name="line_filter_ids">
