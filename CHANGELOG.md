@@ -3,7 +3,7 @@
 Module `is_tableau_de_bord18`. Version 0.N = `18.0.2.0.N` dans le manifeste. Date : premier commit de la version (0.3 et 0.4 : premier commit du dépôt, numéro absent de l'historique).
 
 ## 0.24 — 06/12/2026
-- **Colonne Taux en tableau croisé** (D9) : Σ numérateur ÷ Σ dénominateur en %, rapport des sommes sur chaque ligne, colonne et total (Top N : lignes affichées) ; dénominateur à 0 : cellule vide ; tri au clic et tri par défaut possibles
+- **Colonne Taux en tableau croisé** (D9) : Σ numérateur ÷ Σ dénominateur en %, rapport des sommes sur chaque ligne, colonne et total (Top N : lignes affichées) ; 1 décimale ; dénominateur à 0 : tiret ; tri au clic et tri par défaut possibles, lignes sans taux toujours à la fin
 - Fiche de la ligne (mode Tableau croisé) : « Colonne Taux » avec numérateur, dénominateur et « Libellé du taux » (`ratio_label`, vide = « Taux ») ; active si numérateur et dénominateur renseignés ; place : `__tdb_ratio` dans « Pivot : Mesure », sinon dernière colonne
 - Import JSON : `numerator_fields`, `denominator_fields`, `ratio_label` en tableau croisé ; `__tdb_ratio` accepté dans `pivot_measure`
 - Tableau croisé dans la tuile et son plein écran (tous les clients) : lignes alternées blanc / gris très clair, ligne et colonne survolées en gris, ligne Total en gris foncé

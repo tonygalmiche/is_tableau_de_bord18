@@ -46,7 +46,7 @@ Le module **is_tableau_de_bord18** est un module développé par InfoSaône perm
   - Top N (« Limite ») sur les lignes de premier niveau, total recalculé sur les lignes affichées ;
   - totaux des lignes ou des colonnes masqués ;
   - ligne des mesures masquée si « Afficher le titre des données » est décoché ;
-  - colonne Taux (numérateur et dénominateur renseignés) : Σ numérateur ÷ Σ dénominateur en %, sur chaque ligne, colonne et total ; dénominateur à 0 : cellule vide ; titre « Libellé du taux » ; place : `__tdb_ratio` dans « Pivot : Mesure », sinon dernière colonne
+  - colonne Taux (numérateur et dénominateur renseignés) : Σ numérateur ÷ Σ dénominateur en %, sur chaque ligne, colonne et total, 1 décimale ; dénominateur à 0 : tiret, ligne toujours à la fin au tri sur le Taux ; titre « Libellé du taux » ; place : `__tdb_ratio` dans « Pivot : Mesure », sinon dernière colonne
 - Barre de boutons de la vue masquée dans la tuile (disponible en plein écran)
 - Style dans la tuile et le plein écran (`dashboard.css`, classe `o_tdb_pivot` ajoutée par `pivot_renderer.xml`) : lignes alternées blanc / gris très clair, ligne et colonne survolées en gris, ligne Total en gris foncé
 
