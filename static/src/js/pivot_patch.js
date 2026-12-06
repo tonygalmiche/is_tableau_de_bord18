@@ -10,19 +10,31 @@
 //   hide_col_totals      : valeurs de la ligne Total vidées (libellé gardé pour replier / déplier)
 //   hide_measures        : ligne des mesures masquée
 //   tile                 : affichage dans la tuile (pas en plein écran) : nombres arrondis à l'entier
+//   ratio                : colonne Taux = Σ numérateur ÷ Σ dénominateur en %, mesure fictive "__tdb_ratio"
+//                          (sommes lues dans le même read_group) ; rapport des sommes sur chaque ligne,
+//                          colonne et total ; dénominateur à 0 : cellule vide
 
 import { patch } from "@web/core/utils/patch";
 import { registry } from "@web/core/registry";
 import { PivotModel } from "@web/views/pivot/pivot_model";
 import { PivotRenderer } from "@web/views/pivot/pivot_renderer";
+import { RATIO_FORMATTER, RATIO_MEASURE } from "@is_tableau_de_bord18/js/graph_patch";
 
 const NUMBER_TYPES = ["float", "monetary", "integer"];
+// Sommes du numérateur et du dénominateur gardées avec les valeurs de chaque groupe (Top N)
+const RATIO_NUMERATOR = "__tdb_ratio_numerator";
+const RATIO_DENOMINATOR = "__tdb_ratio_denominator";
+
+function ratioValue(numerator, denominator) {
+    return denominator ? (100 * numerator) / denominator : undefined;
+}
 
 patch(PivotRenderer.prototype, {
     getFormattedValue(cell) {
         const options = this.model._getTdbOptions();
         const field = this.model.metaData.measures[cell.measure];
-        if (options && options.tile && typeof cell.value === "number" && field && NUMBER_TYPES.includes(field.type)) {
+        if (options && options.tile && cell.measure !== RATIO_MEASURE
+            && typeof cell.value === "number" && field && NUMBER_TYPES.includes(field.type)) {
             // Nombres arrondis à l'entier dans la tuile, comme l'ancien rendu (gain de largeur)
             return registry.category("formatters").get("integer")(Math.round(cell.value));
         }
@@ -39,8 +51,29 @@ patch(PivotModel.prototype, {
         return (this.searchParams && this.searchParams.context && this.searchParams.context.is_tdb_pivot) || null;
     },
 
+    _getTdbRatio(config) {
+        const options = this._getTdbOptions();
+        const metaData = (config && config.metaData) || this.metaData;
+        return options && options.ratio && metaData.activeMeasures.includes(RATIO_MEASURE) ? options.ratio : null;
+    },
+
     async load(searchParams) {
         const options = searchParams.context && searchParams.context.is_tdb_pivot;
+        if (options && options.ratio && !(RATIO_MEASURE in this.metaData.fields)) {
+            // Mesure fictive du Taux, ajoutée aux champs du modèle (aussi proposée dans le menu des mesures)
+            // (copies : les objets d'origine sont partagés avec la vue)
+            this.metaData.fields = {
+                ...this.metaData.fields,
+                [RATIO_MEASURE]: {
+                    name: RATIO_MEASURE,
+                    string: options.ratio.label,
+                    type: "float",
+                    aggregator: "sum",
+                    groupable: false,
+                },
+            };
+            this.metaData.widgets = { ...this.metaData.widgets, [RATIO_MEASURE]: RATIO_FORMATTER };
+        }
         if (options && !this._tdbSortInitialized) {
             // Tri par défaut appliqué une seule fois : un tri au clic de l'utilisateur est ensuite gardé
             this._tdbSortInitialized = true;
@@ -57,6 +90,43 @@ patch(PivotModel.prototype, {
             }
         }
         return super.load(...arguments);
+    },
+
+    _getMeasureSpecs(config) {
+        const ratio = this._getTdbRatio(config);
+        if (!ratio) {
+            return super._getMeasureSpecs(...arguments);
+        }
+        // read_group : sommes du numérateur et du dénominateur à la place de la mesure fictive
+        const { metaData } = config;
+        const activeMeasures = metaData.activeMeasures;
+        metaData.activeMeasures = activeMeasures.filter((measure) => measure !== RATIO_MEASURE);
+        let specs;
+        try {
+            specs = super._getMeasureSpecs(...arguments);
+        } finally {
+            metaData.activeMeasures = activeMeasures;
+        }
+        for (const name of new Set([...ratio.numerator, ...ratio.denominator])) {
+            if (!specs.some((spec) => spec.split(":")[0] === name)) {
+                specs.push(`${name}:sum`);
+            }
+        }
+        return specs;
+    },
+
+    _getMeasurements(group, config) {
+        const measurements = super._getMeasurements(...arguments);
+        const ratio = this._getTdbRatio(config);
+        if (ratio) {
+            const sum = (names) => names.reduce((total, name) => total + (group[name] || 0), 0);
+            measurements[RATIO_NUMERATOR] = sum(ratio.numerator);
+            measurements[RATIO_DENOMINATOR] = sum(ratio.denominator);
+            measurements[RATIO_MEASURE] = ratioValue(
+                measurements[RATIO_NUMERATOR], measurements[RATIO_DENOMINATOR]
+            );
+        }
+        return measurements;
     },
 
     getTable() {
@@ -100,6 +170,17 @@ patch(PivotModel.prototype, {
             // Total = somme des lignes affichées (comme le rendu d'origine du module)
             const firstLevelRows = table.rows.filter((row) => row.indent === 1);
             totalRow.subGroupMeasurements.forEach((cell, index) => {
+                if (cell.measure === RATIO_MEASURE) {
+                    // Taux : rapport des sommes des lignes affichées
+                    const sumOf = (name) => firstLevelRows.reduce((total, row) => {
+                        const rowCell = row.subGroupMeasurements[index];
+                        return total + (this._getCellValue(
+                            rowCell.groupId, name, rowCell.originIndexes, { data: this.data }
+                        ) || 0);
+                    }, 0);
+                    cell.value = ratioValue(sumOf(RATIO_NUMERATOR), sumOf(RATIO_DENOMINATOR));
+                    return;
+                }
                 let sum;
                 for (const row of firstLevelRows) {
                     const value = row.subGroupMeasurements[index].value;

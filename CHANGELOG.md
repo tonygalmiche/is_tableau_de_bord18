@@ -2,6 +2,12 @@
 
 Module `is_tableau_de_bord18`. Version 0.N = `18.0.2.0.N` dans le manifeste. Date : premier commit de la version (0.3 et 0.4 : premier commit du dépôt, numéro absent de l'historique).
 
+## 0.24 — 06/12/2026
+- **Colonne Taux en tableau croisé** (D9) : Σ numérateur ÷ Σ dénominateur en %, rapport des sommes sur chaque ligne, colonne et total (Top N : lignes affichées) ; dénominateur à 0 : cellule vide ; tri au clic et tri par défaut possibles
+- Fiche de la ligne (mode Tableau croisé) : « Colonne Taux » avec numérateur, dénominateur et « Libellé du taux » (`ratio_label`, vide = « Taux ») ; active si numérateur et dénominateur renseignés ; place : `__tdb_ratio` dans « Pivot : Mesure », sinon dernière colonne
+- Import JSON : `numerator_fields`, `denominator_fields`, `ratio_label` en tableau croisé ; `__tdb_ratio` accepté dans `pivot_measure`
+- Nouveau champ `ratio_label`, sans migration ; tableaux croisés sans numérateur ni dénominateur inchangés
+
 ## 0.23 — 06/12/2026
 - **Filtre de type Liste** (D3) : bouton du filtre (« Tous », la valeur, « N choisis ») et liste à cocher, choix multiple, case « Tous » en tête ; tableau rechargé à la fermeture de la liste ; sélection : libellés dans l'ordre du champ ; many2one : enregistrements présents dans les données des lignes ; « Non renseigné » = champ vide ; valeur mémorisée en liste JSON (`filter_value`)
 - Contrôle : filtre Liste relié à un champ sélection ou many2one, le même (ou la même liste de valeurs) sur toutes les lignes ; champs proposés limités dans la fiche de la ligne

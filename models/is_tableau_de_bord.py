@@ -409,6 +409,8 @@ class IsTableauDeBordLine(models.Model):
         domain="[('model_id', '=', model_id), ('ttype', 'in', ['integer', 'float', 'monetary', 'boolean'])]",
         help="Somme de ces champs pour le dénominateur du taux.",
     )
+    ratio_label = fields.Char(
+        'Libellé du taux', help="Tableau croisé : titre de la colonne Taux (vide = « Taux »).")
     graph_measure = fields.Char('Graph: Mesure', help='Champ utilisé pour la mesure du graphique. Calculé automatiquement depuis le type de mesure ci-dessus.')
     graph_groupbys = fields.Char('Graph: Groupements', help='Liste des groupements pour le graphique (ex: invoice_date:year). Calculé automatiquement à partir des champs "Regroupement 1/2" ci-dessous.')
 
@@ -991,15 +993,23 @@ class IsTableauDeBordLine(models.Model):
 
     def _get_pivot_view_context(self):
         """Contexte de la vue tableau croisé d'Odoo (tuile et plein écran) : mesures, regroupements,
-        et réglages lus par le patch de la vue (is_tdb_pivot : tri, Top N, totaux, ligne des mesures).
-        Listes vides gardées : la vue n'utilise alors pas les regroupements de sa vue par défaut."""
+        et réglages lus par le patch de la vue (is_tdb_pivot : tri, Top N, totaux, ligne des mesures, Taux).
+        Listes vides gardées : la vue n'utilise alors pas les regroupements de sa vue par défaut.
+        Taux (numérateur et dénominateur renseignés) : mesure fictive __tdb_ratio calculée par le patch,
+        à sa place dans pivot_measure si elle y est, sinon en dernière colonne."""
         self.ensure_one()
 
         def split(value):
             return [v.strip() for v in (value or '').split(',') if v.strip()]
 
+        ratio = bool(self.numerator_field_ids and self.denominator_field_ids)
+        measures = [m for m in split(self.pivot_measure) if ratio or m != '__tdb_ratio']
+        if not measures and not ratio:
+            measures = ['__count']
+        if ratio and '__tdb_ratio' not in measures:
+            measures.append('__tdb_ratio')
         return {
-            'pivot_measures': split(self.pivot_measure) or ['__count'],
+            'pivot_measures': measures,
             'pivot_row_groupby': split(self.pivot_row_groupby),
             'pivot_column_groupby': split(self.pivot_col_groupby),
             'is_tdb_pivot': {
@@ -1009,6 +1019,11 @@ class IsTableauDeBordLine(models.Model):
                 'hide_row_totals': not self.pivot_show_row_totals,
                 'hide_col_totals': not self.pivot_show_col_totals,
                 'hide_measures': not self.show_data_title,
+                'ratio': {
+                    'numerator': self.numerator_field_ids.mapped('name'),
+                    'denominator': self.denominator_field_ids.mapped('name'),
+                    'label': self.ratio_label or 'Taux',
+                } if ratio else False,
             },
         }
 

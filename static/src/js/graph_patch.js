@@ -20,7 +20,7 @@ import { GraphModel } from "@web/views/graph/graph_model";
 import { GraphRenderer } from "@web/views/graph/graph_renderer";
 
 export const RATIO_MEASURE = "__tdb_ratio";
-const RATIO_FORMATTER = "is_tdb_percent";
+export const RATIO_FORMATTER = "is_tdb_percent";
 
 registry
     .category("formatters")

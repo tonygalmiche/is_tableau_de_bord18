@@ -25,7 +25,7 @@ LINE_KEYS = [
     'measure_type', 'groupby_period_1', 'groupby_period_2',
     'pivot_row_groupby', 'pivot_col_groupby', 'pivot_measure',
     'pivot_sort_by', 'pivot_sort_order', 'pivot_show_row_totals', 'pivot_show_col_totals',
-    'limit', 'list_groupby', 'kpi_text', 'kpi_period', 'kpi_period_calc',
+    'limit', 'list_groupby', 'kpi_text', 'kpi_period', 'kpi_period_calc', 'ratio_label',
     'ligne', 'colonne',  # position dans la grille ; absentes : tuile à la suite des autres
 ]
 
@@ -175,7 +175,7 @@ class IsTableauDeBord(models.Model):
                     check_path(leaf[0], _('domaine'))
             for key in LINE_FIELD_NAME_KEYS:
                 for name in _split_names(line.get(key)):
-                    if name != '__count':
+                    if name not in ('__count', '__tdb_ratio'):
                         check_path(name, key)
             for key, line_field in LINE_FIELD_KEYS.items():
                 if key in line and line_field in line_model._fields:

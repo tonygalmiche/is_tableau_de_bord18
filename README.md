@@ -45,7 +45,8 @@ Le module **is_tableau_de_bord18** est un module développé par InfoSaône perm
   - tri par défaut sur le total de la 1re mesure, ou sur le libellé (ordre d'Odoo, inversé si décroissant) ;
   - Top N (« Limite ») sur les lignes de premier niveau, total recalculé sur les lignes affichées ;
   - totaux des lignes ou des colonnes masqués ;
-  - ligne des mesures masquée si « Afficher le titre des données » est décoché
+  - ligne des mesures masquée si « Afficher le titre des données » est décoché ;
+  - colonne Taux (numérateur et dénominateur renseignés) : Σ numérateur ÷ Σ dénominateur en %, sur chaque ligne, colonne et total ; dénominateur à 0 : cellule vide ; titre « Libellé du taux » ; place : `__tdb_ratio` dans « Pivot : Mesure », sinon dernière colonne
 - Barre de boutons de la vue masquée dans la tuile (disponible en plein écran)
 
 #### 🔢 Mode Indicateur
@@ -293,6 +294,7 @@ Les paramètres suivants peuvent être configurés :
 - `pivot_row_groupby` : Groupement en lignes
 - `pivot_col_groupby` : Groupement en colonnes
 - `pivot_measure` : Champ numérique à mesurer
+- `numerator_field_ids` / `denominator_field_ids` (et `ratio_label`) : colonne Taux en %
 
 ### Personnalisation du Kanban
 - `kanban_ungroup` : si coché, retire le regroupement (colonnes) même si le filtre enregistré ou la vue kanban du modèle en définit un par défaut (ex : pipeline CRM groupé par étape)
