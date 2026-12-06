@@ -1,0 +1,77 @@
+/** @odoo-module **/
+
+// Anneau avec la valeur au centre (D7) : camembert de la vue graphique d'Odoo, option de la ligne
+// « Anneau » (clé de contexte is_tdb_graph.doughnut). Vue graphique d'Odoo inchangée sans l'option.
+//   anneau : trou au centre (cutout de Chart.js)
+//   centre : total de la mesure (parts visibles, celles masquées par la légende retirées), au format
+//            de la vue ; taille du texte adaptée au trou de l'anneau
+
+import { patch } from "@web/core/utils/patch";
+import { _t } from "@web/core/l10n/translation";
+import { GraphRenderer } from "@web/views/graph/graph_renderer";
+
+// Taille du trou (part du rayon) et taille maximale du texte au centre
+const CUTOUT = "55%";
+const MAX_FONT_SIZE = 28;
+const MIN_FONT_SIZE = 9;
+
+patch(GraphRenderer.prototype, {
+    getChartConfig() {
+        const config = super.getChartConfig(...arguments);
+        const options = this.model._getTdbOptions && this.model._getTdbOptions();
+        if (options && options.doughnut && config.type === "pie") {
+            config.options.cutout = CUTOUT;
+            config.plugins = [...(config.plugins || []), this._tdbDoughnutCenterPlugin()];
+        }
+        return config;
+    },
+
+    _tdbDoughnutCenterPlugin() {
+        const renderer = this;
+        // Comparaison en texte : _t peut renvoyer une traduction différée (objet)
+        const noData = String(_t("No data"));
+        return {
+            id: "tdbDoughnutCenter",
+            afterDatasetsDraw(chart) {
+                const dataset = chart.data.datasets[0];
+                const meta = chart.getDatasetMeta(0);
+                const arc = meta && meta.data && meta.data[0];
+                if (!dataset || !arc || !arc.innerRadius) {
+                    return;
+                }
+                // Total des parts visibles (sans la part fictive « Pas de données » d'Odoo)
+                let total = 0;
+                dataset.data.forEach((value, index) => {
+                    const label = dataset.trueLabels && dataset.trueLabels[index];
+                    if (String(label) !== noData && chart.getDataVisibility(index)) {
+                        total += value || 0;
+                    }
+                });
+                if (!total) {
+                    return;
+                }
+                const { allIntegers, fieldAttrs, measure } = renderer.model.metaData;
+                const widget = fieldAttrs[measure] && fieldAttrs[measure].widget;
+                const text = renderer.formatValue(total, allIntegers, widget);
+                const { ctx } = chart;
+                const ticksFont = chart.options.font || {};
+                const family = ticksFont.family || "sans-serif";
+                // Plus grande taille qui tient dans le trou (largeur ≈ 80 % du diamètre intérieur)
+                const maxWidth = arc.innerRadius * 2 * 0.8;
+                let size = Math.min(MAX_FONT_SIZE, Math.floor(arc.innerRadius * 0.5));
+                ctx.save();
+                ctx.font = `bold ${size}px ${family}`;
+                while (size > MIN_FONT_SIZE && ctx.measureText(text).width > maxWidth) {
+                    size -= 1;
+                    ctx.font = `bold ${size}px ${family}`;
+                }
+                ctx.fillStyle = (chart.options.color && typeof chart.options.color === "string")
+                    ? chart.options.color : "#495057";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.fillText(text, arc.x, arc.y);
+                ctx.restore();
+            },
+        };
+    },
+});

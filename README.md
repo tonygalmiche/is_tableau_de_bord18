@@ -316,6 +316,11 @@ Les domaines et contextes des recherches enregistrées sont respectés :
 
 ## 📝 Notes de version
 
+### Version 0.22 (18.0.2.0.22)
+- **Anneau avec la valeur au centre** (D7) : option de la ligne « Anneau » (`graph_doughnut`, graphique en camembert) ; total de la mesure au centre (parts visibles), au format de la vue, taille adaptée au trou (`graph_doughnut_patch.js`)
+- Import JSON : clé `graph_doughnut`
+- Sans migration ; option non cochée : camemberts inchangés
+
 ### Version 0.21 (18.0.2.0.21)
 - **Infobulle de la barre entière** (D5) : barres empilées avec plusieurs séries, dans toutes les vues graphiques d'Odoo ; à côté de la barre ; période, valeur de chaque série dans l'ordre de la pile (séries à 0 masquées, segment survolé sur fond gris), total (`graph_bar_patch.js`)
 - **Total au-dessus des barres** (D6) : option de la ligne « Afficher les totaux » (`graph_show_totals`, graphique en barres) ; barres empilées : total de la pile ; format de la vue
