@@ -108,6 +108,37 @@
     white-space: normal !important;
 }
 
+/* Graphique : vraie vue Odoo montée dans la tuile (voir graph_patch.js) */
+.o_graph_dashboard_tile {
+    height: 100%;
+    overflow: hidden;
+}
+
+.o_graph_dashboard_tile > div {
+    height: 100%;
+}
+
+.o_graph_dashboard_tile .o_content {
+    height: 100%;
+    width: 100%;
+    overflow: hidden;
+}
+
+/* Barre de boutons (mesure, type, empilé, tri) masquée dans la tuile, disponible en plein écran */
+.o_graph_dashboard_tile .o_graph_renderer > .d-print-none {
+    display: none !important;
+}
+
+.o_graph_dashboard_tile .o_graph_renderer {
+    border-top: 0 !important;
+}
+
+/* Hauteur de la tuile au lieu de la hauteur mini de la vue standard (50vh), marges réduites */
+.o_graph_dashboard_tile .o_graph_canvas_container {
+    min-height: 0 !important;
+    padding: 4px 8px !important;
+}
+
 /* Masque les bandeaux statistiques que certains modules ajoutent au-dessus des vraies
    vues Kanban via un js_class dédié (le SearchPanel standard est déjà masqué côté JS
    via display.searchPanel). Ajouter ici la classe de chaque nouveau bandeau rencontré. */

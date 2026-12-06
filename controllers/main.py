@@ -416,7 +416,7 @@ class TableauDeBordController(http.Controller):
 
             model = model.with_context(ctx)
             if view_type == 'graph':
-                return self._get_graph_data(model, domain, ctx, line)
+                return self._get_graph_view_data(model, domain, ctx, line)
             elif view_type == 'pivot':
                 return self._get_pivot_view_data(model, domain, ctx, line)
             elif view_type == 'kanban':
@@ -524,6 +524,22 @@ class TableauDeBordController(http.Controller):
             'model': model._name,
             'domain': clean_for_json(domain),
             'context': clean_for_json(pivot_context),
+        }
+
+    def _get_graph_view_data(self, model, domain, context, line):
+        """Prépare les données pour monter la vraie vue graphique d'Odoo côté client :
+        réglages de la ligne passés par le contexte (lus par la vue et par son patch)"""
+        graph_context = {
+            k: v for k, v in context.items()
+            if k not in ('line_id', 'search_default_view_type', 'show_data_title', 'show_record_count')
+            and not k.startswith(('graph_', 'pivot_'))
+        }
+        graph_context.update(line._get_graph_view_context())
+        return {
+            'type': 'graph',
+            'model': model._name,
+            'domain': clean_for_json(domain),
+            'context': clean_for_json(graph_context),
         }
 
     def _get_list_data(self, model, domain, context, line=None):
@@ -1037,279 +1053,6 @@ class TableauDeBordController(http.Controller):
         
         return result
 
-    def _get_graph_data(self, model, domain, context, line=None):
-        """Génère les données pour un graphique simple"""
-        # Déterminer la limite et le tri (depuis line ou contexte)
-        limit = None
-        sort_by = context.get('pivot_sort_by', 'row')  # Par défaut tri par libellé
-        sort_order = context.get('pivot_sort_order', 'asc')
-        
-        if line and hasattr(line, 'limit') and line.limit > 0:
-            limit = line.limit
-        if line and hasattr(line, 'pivot_sort_by') and line.pivot_sort_by:
-            sort_by = line.pivot_sort_by  # 'row' = tri par libellé, 'total' = tri par valeur
-        if line and hasattr(line, 'pivot_sort_order') and line.pivot_sort_order:
-            sort_order = line.pivot_sort_order
-        
-        groupbys = context.get('graph_groupbys') or context.get('group_by') or []
-
-        if isinstance(groupbys, str):
-            # Si c'est une chaîne séparée par des virgules, on split
-            if ',' in groupbys:
-                groupbys = [g.strip() for g in groupbys.split(',')]
-            else:
-                groupbys = [groupbys]
-
-        if line and getattr(line, 'measure_type', 'count') == 'ratio':
-            return self._get_graph_ratio_data(model, domain, groupbys, context, line, sort_by, sort_order, limit)
-
-        measure = context.get('graph_measure') or context.get('measure')
-        aggregator = context.get('graph_aggregator') or 'sum'
-        chart_type = context.get('graph_chart_type') or 'bar'
-        show_legend = context.get('graph_show_legend', True)
-        show_data_title = context.get('show_data_title', True)
-
-        agg_label = "Nombre d'enregistrements"
-        use_count = not measure or str(measure) in ('count', '__count')
-        fields = [] if use_count else [f"{measure}:{aggregator}"]
-        
-        if not use_count:
-            # Traduire l'agrégateur
-            agg_translations = {
-                'sum': 'Somme',
-                'avg': 'Moyenne',
-                'max': 'Maximum',
-                'min': 'Minimum',
-                'count': 'Nombre',
-            }
-            agg_french = agg_translations.get(aggregator, aggregator)
-            
-            # Récupérer le nom traduit du champ
-            measure_field_name = measure
-            try:
-                field_info = model.fields_get([measure])
-                measure_field_name = field_info.get(measure, {}).get('string', measure)
-            except Exception:
-                pass
-            
-            agg_label = f"{agg_french} de {measure_field_name}"
-
-        try:
-            # NE PAS appliquer limit dans read_group (on le fera après le tri)
-            results = model.read_group(domain, fields=fields, groupby=groupbys, lazy=False)
-        except Exception:
-            results = []
-
-        # ── Mode multi-datasets (2 groupements → barres empilées) ──────────────
-        if len(groupbys) >= 2 and results:
-            gb0, gb1 = groupbys[0], groupbys[1]
-            # Conserver l'ordre d'apparition des labels
-            x_order = {}       # x_label -> total (pour tri par valeur)
-            series_order = {}  # series_label -> True
-            matrix = {}        # x_label -> {series_label: value}
-
-            for r in results:
-                x_label = self._extract_label_from_record(r, gb0)
-                s_label = self._extract_label_from_record(r, gb1)
-                if use_count:
-                    value = r.get("__count") or 0
-                else:
-                    value = r.get(f"{measure}_{aggregator}") or r.get(measure) or 0
-
-                if x_label not in matrix:
-                    matrix[x_label] = {}
-                    x_order[x_label] = 0
-                matrix[x_label][s_label] = value
-                x_order[x_label] += value
-                series_order[s_label] = True
-
-            # Trier les labels de l'axe X
-            x_items = list(x_order.items())
-            reverse = (sort_order == 'desc')
-            if sort_by == 'total':
-                x_items.sort(key=lambda x: x[1], reverse=reverse)
-            else:
-                x_items.sort(key=lambda x: self._sort_key_smart(x[0]), reverse=reverse)
-            if limit and limit > 0:
-                x_items = x_items[:limit]
-            x_labels = [item[0] for item in x_items]
-
-            # Construire un dataset par série (2ème groupement) — les couleurs sont appliquées côté JS
-            datasets = []
-            for s_label in series_order.keys():
-                datasets.append({
-                    'label': s_label,
-                    'data': [matrix.get(x, {}).get(s_label, 0) for x in x_labels],
-                })
-
-            return {
-                'type': 'graph',
-                'chart_type': chart_type,
-                'stacked': True,
-                'show_legend': show_legend,
-                'show_data_title': show_data_title,
-                'measure_label': agg_label,
-                'data': {
-                    'labels': x_labels,
-                    'datasets': datasets,
-                }
-            }
-
-        # ── Mode simple (1 groupement) ──────────────────────────────────────────
-        data_list = []
-        if results:
-            for r in results:
-                base = groupbys[0].split(':')[0] if groupbys else ''
-                label = self._extract_label_from_record(r, groupbys[0]) if groupbys else 'Total'
-                if use_count:
-                    value = r.get("__count") or 0
-                else:
-                    value = r.get(f"{measure}_{aggregator}") or r.get(measure) or 0
-                data_list.append({'label': label, 'value': value})
-        else:
-            total_count = model.search_count(domain)
-            data_list = [{'label': 'Total', 'value': total_count}]
-
-        # Appliquer le tri et la limite
-        reverse = (sort_order == 'desc')
-        if sort_by == 'total':
-            data_list.sort(key=lambda x: x['value'], reverse=reverse)
-        else:
-            data_list.sort(key=lambda x: self._sort_key_smart(x['label']), reverse=reverse)
-        if limit and limit > 0:
-            data_list = data_list[:limit]
-
-        labels = [item['label'] for item in data_list]
-        values = [item['value'] for item in data_list]
-
-        # Les couleurs sont appliquées côté JS via getColor de @web/core/colors/colors
-        result = {
-            'type': 'graph',
-            'chart_type': chart_type,
-            'stacked': False,
-            'show_legend': show_legend,
-            'show_data_title': show_data_title,
-            'measure_label': agg_label,
-            'data': {
-                'labels': labels,
-                'datasets': [{
-                    'label': agg_label,
-                    'data': values,
-                }]
-            }
-        }
-        
-        return result
-
-    def _get_graph_ratio_data(self, model, domain, groupbys, context, line, sort_by, sort_order, limit):
-        """Génère les données d'un graphique de type Taux (%) : numérateur / dénominateur,
-        chacun étant la somme d'une liste de champs (measure_type = 'ratio')."""
-        chart_type = context.get('graph_chart_type') or 'bar'
-        show_legend = context.get('graph_show_legend', True)
-        show_data_title = context.get('show_data_title', True)
-        measure_label = "Taux (%)"
-
-        numerator_names = list(dict.fromkeys(line.numerator_field_ids.mapped('name')))
-        denominator_names = list(dict.fromkeys(line.denominator_field_ids.mapped('name')))
-        all_names = list(dict.fromkeys(numerator_names + denominator_names))
-        fields = [f"{name}:sum" for name in all_names]
-
-        try:
-            results = model.read_group(domain, fields=fields, groupby=groupbys, lazy=False) if all_names else []
-        except Exception:
-            results = []
-
-        def get_sum(record, name):
-            return record.get(f"{name}_sum") or record.get(name) or 0
-
-        def compute_ratio(record):
-            num = sum(get_sum(record, name) for name in numerator_names)
-            den = sum(get_sum(record, name) for name in denominator_names)
-            return round(100.0 * num / den, 1) if den else 0.0
-
-        # ── Mode multi-datasets (2 groupements → barres groupées, pas empilées : on ne
-        # peut pas additionner des pourcentages) ───────────────────────────────────
-        if len(groupbys) >= 2 and results:
-            gb0, gb1 = groupbys[0], groupbys[1]
-            x_order = {}
-            series_order = {}
-            matrix = {}
-
-            for r in results:
-                x_label = self._extract_label_from_record(r, gb0)
-                s_label = self._extract_label_from_record(r, gb1)
-                value = compute_ratio(r)
-
-                if x_label not in matrix:
-                    matrix[x_label] = {}
-                    x_order[x_label] = 0
-                matrix[x_label][s_label] = value
-                x_order[x_label] += value
-                series_order[s_label] = True
-
-            x_items = list(x_order.items())
-            reverse = (sort_order == 'desc')
-            if sort_by == 'total':
-                x_items.sort(key=lambda x: x[1], reverse=reverse)
-            else:
-                x_items.sort(key=lambda x: self._sort_key_smart(x[0]), reverse=reverse)
-            if limit and limit > 0:
-                x_items = x_items[:limit]
-            x_labels = [item[0] for item in x_items]
-
-            datasets = []
-            for s_label in series_order.keys():
-                datasets.append({
-                    'label': s_label,
-                    'data': [matrix.get(x, {}).get(s_label, 0) for x in x_labels],
-                })
-
-            return {
-                'type': 'graph',
-                'chart_type': chart_type,
-                'stacked': False,
-                'show_legend': show_legend,
-                'show_data_title': show_data_title,
-                'measure_label': measure_label,
-                'data': {
-                    'labels': x_labels,
-                    'datasets': datasets,
-                }
-            }
-
-        # ── Mode simple (1 groupement) ──────────────────────────────────────────
-        data_list = []
-        for r in results:
-            label = self._extract_label_from_record(r, groupbys[0]) if groupbys else 'Total'
-            data_list.append({'label': label, 'value': compute_ratio(r)})
-
-        reverse = (sort_order == 'desc')
-        if sort_by == 'total':
-            data_list.sort(key=lambda x: x['value'], reverse=reverse)
-        else:
-            data_list.sort(key=lambda x: self._sort_key_smart(x['label']), reverse=reverse)
-        if limit and limit > 0:
-            data_list = data_list[:limit]
-
-        labels = [item['label'] for item in data_list]
-        values = [item['value'] for item in data_list]
-
-        return {
-            'type': 'graph',
-            'chart_type': chart_type,
-            'stacked': False,
-            'show_legend': show_legend,
-            'show_data_title': show_data_title,
-            'measure_label': measure_label,
-            'data': {
-                'labels': labels,
-                'datasets': [{
-                    'label': measure_label,
-                    'data': values,
-                }]
-            }
-        }
-
     def _get_selection_map(self, model, field_name):
         """Récupère le mapping pour un champ Selection"""
         try:
@@ -1320,77 +1063,6 @@ class TableauDeBordController(http.Controller):
         except Exception:
             pass
         return {}
-
-    def _extract_label_from_record(self, record, groupby, selection_map=None):
-        """Extrait le libellé d'un enregistrement read_group pour un groupby donné"""
-        full = (groupby or '')
-        base = full.split(':')[0]
-        # Tenter d'abord la clé complète (utile pour date groupby: field:year)
-        val = record.get(full) or record.get(base)
-        
-        # Pour les many2one, prendre le display_name
-        if isinstance(val, (list, tuple)) and len(val) > 1:
-            return val[1]  # [id, display_name]
-        
-        # Pour les Selection, chercher le libellé
-        if selection_map and val in selection_map:
-            return selection_map[val]
-        
-        # Pour les dates avec groupement temporel
-        if record.get(f"{base}") and ':' in full:
-            return str(val) if val else 'Indéfini'
-        
-        return str(val) if val is not None else 'Indéfini'
-
-    def _sort_key_smart(self, label):
-        """Génère une clé de tri intelligente (numérique si possible, sinon alphabétique)"""
-        if label is None:
-            return (2, '')  # Les None à la fin
-        
-        label_str = str(label)
-        
-        # Mapping des mois français vers leur numéro
-        french_months = {
-            'janvier': 1, 'février': 2, 'mars': 3, 'avril': 4, 'mai': 5, 'juin': 6,
-            'juillet': 7, 'août': 8, 'septembre': 9, 'octobre': 10, 'novembre': 11, 'décembre': 12
-        }
-        
-        # Détecter les dates au format "mois YYYY" (groupement date:month en français)
-        # Ex: "janvier 2025", "février 2025", etc.
-        import re
-        french_month_match = re.match(r'^(\w+)\s+(\d{4})$', label_str, re.IGNORECASE)
-        if french_month_match:
-            month_name, year = french_month_match.groups()
-            month_name_lower = month_name.lower()
-            if month_name_lower in french_months:
-                # Retourner une clé de tri : (0, année, mois) pour tri chronologique
-                return (0, int(year), french_months[month_name_lower])
-        
-        # Détecter les dates au format "MM/YYYY" (groupement date:month numérique)
-        # Ex: "01/2024", "02/2024", etc.
-        month_match = re.match(r'^(\d{2})/(\d{4})$', label_str)
-        if month_match:
-            month, year = month_match.groups()
-            # Retourner une clé de tri : (0, année, mois) pour tri chronologique
-            return (0, int(year), int(month))
-        
-        # Détecter les dates au format "YYYY" (groupement date:year)
-        year_match = re.match(r'^(\d{4})$', label_str)
-        if year_match:
-            return (0, int(year_match.group(1)), 0)
-        
-        # Détecter les dates au format "Q1/2024", "Q2/2024" (groupement date:quarter)
-        quarter_match = re.match(r'^Q(\d)/(\d{4})$', label_str)
-        if quarter_match:
-            quarter, year = quarter_match.groups()
-            return (0, int(year), 0, int(quarter))
-        
-        # Essayer de convertir en nombre pour tri numérique
-        try:
-            return (1, float(label_str.replace(',', '.').replace(' ', '')))
-        except (ValueError, AttributeError):
-            # Si ce n'est pas un nombre, tri alphabétique insensible à la casse
-            return (2, label_str.lower())
 
     def _get_fields_from_view(self, model, view_type, view_id=None):
         """Récupère les champs et leurs libellés depuis la vue list/tree.

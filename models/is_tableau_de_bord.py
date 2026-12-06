@@ -769,6 +769,8 @@ class IsTableauDeBordLine(models.Model):
             context['graph_mode'] = self.graph_chart_type
         if self.graph_aggregator:
             context['graph_aggregator'] = self.graph_aggregator
+        if self.display_mode == 'graph':
+            context.update(self._get_graph_view_context())
         if self.display_mode == 'pivot':
             context.update(self._get_pivot_view_context())
         else:
@@ -779,6 +781,39 @@ class IsTableauDeBordLine(models.Model):
             if self.pivot_col_groupby:
                 context['pivot_column_groupby'] = [g.strip() for g in self.pivot_col_groupby.split(',')]
         return context
+
+    def _get_graph_view_context(self):
+        """Contexte de la vue graphique d'Odoo (tuile et plein écran) : mesure, regroupements, type,
+        tri sur le total, empilé, et réglages lus par le patch de la vue (is_tdb_graph : tri sur le
+        libellé, Top N, légende, Taux). Taux : mesure fictive calculée par le patch."""
+        self.ensure_one()
+        ratio = self.measure_type == 'ratio'
+        mode = self.graph_chart_type or 'bar'
+        if ratio:
+            measure = '__tdb_ratio'
+        else:
+            measure = (self.graph_measure or '').strip() or '__count'
+        order = None
+        if self.pivot_sort_by == 'total':
+            order = 'DESC' if self.pivot_sort_order == 'desc' else 'ASC'
+        return {
+            'graph_measure': measure,
+            'graph_groupbys': [g.strip() for g in (self.graph_groupbys or '').split(',') if g.strip()],
+            'graph_mode': mode,
+            'graph_order': order,
+            # Barres empilées avec 2 regroupements, sauf Taux (des pourcentages ne s'additionnent pas)
+            'graph_stacked': mode == 'bar' and not ratio,
+            'is_tdb_graph': {
+                'sort_by': self.pivot_sort_by or 'row',
+                'sort_order': self.pivot_sort_order or 'asc',
+                'limit': self.limit or 0,
+                'hide_legend': not self.graph_show_legend,
+                'ratio': {
+                    'numerator': self.numerator_field_ids.mapped('name'),
+                    'denominator': self.denominator_field_ids.mapped('name'),
+                } if ratio else False,
+            },
+        }
 
     def _get_pivot_view_context(self):
         """Contexte de la vue tableau croisé d'Odoo (tuile et plein écran) : mesures, regroupements,

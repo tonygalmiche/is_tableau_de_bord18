@@ -28,15 +28,15 @@ Le module **is_tableau_de_bord18** est un module développé par InfoSaône perm
 - Support des libellés personnalisés
 
 #### 📊 Mode Graphique
-- **Types de graphiques** :
-  - Barres (bar)
-  - Courbes (line)
-  - Camembert (pie)
-- **Configuration avancée** :
-  - Choix de la mesure (champ numérique à analyser)
-  - Sélection des groupements (ex: par date, par client, etc.)
-  - Agrégateurs disponibles : somme, moyenne, minimum, maximum, compte
-- **Palettes de couleurs** automatiques
+- **Vraie vue graphique d'Odoo** dans la tuile, comme le Kanban : barres, courbes, camembert, infobulles, clic vers les enregistrements ; tuile et plein écran identiques
+- **Réglages de la ligne** : type de graphique, mesure (nombre, somme d'un champ ou Taux), regroupements 1 et 2 (barres empilées avec 2 regroupements, sauf Taux), tri, limite, légende
+- Agrégation : celle du champ dans Odoo (somme en général) ; « Agrégateur » de la ligne sans effet
+- **Patch de la vue** (`static/src/js/graph_patch.js`, actif seulement dans le tableau de bord, clé de contexte `is_tdb_graph`) :
+  - Taux : Σ numérateur ÷ Σ dénominateur en %, sommes dans l'infobulle (mesure « Taux (%) ») ;
+  - tri sur le libellé décroissant (ordre d'Odoo inversé, groupe vide à la fin) ; tri sur le total : tri standard de la vue (camembert compris) ;
+  - Top N (« Limite ») sur les groupes de l'axe X après le tri ;
+  - légende masquée
+- Barre de boutons de la vue masquée dans la tuile (disponible en plein écran)
 
 #### 📈 Mode Tableau croisé dynamique (Pivot)
 - **Vraie vue tableau croisé d'Odoo** dans la tuile, comme le Kanban : dépliage, tri au clic sur une mesure, clic vers les enregistrements ; tuile et plein écran identiques
@@ -185,8 +185,7 @@ Configuration des champs en mode liste
 #### DashboardFormController
 - Extension du `FormController` d'Odoo
 - Génération dynamique de l'interface
-- Intégration avec Chart.js pour les graphiques
-- Mode Kanban : montage du composant `View` natif d'Odoo (technique utilisée par le module `board`) au lieu d'un rendu HTML fait main, pour un rendu et un clic sur les cartes identiques à la vue kanban standard
+- Modes Kanban, Graphique et Tableau croisé : montage du composant `View` natif d'Odoo (technique utilisée par le module `board`) au lieu d'un rendu HTML fait main, pour un rendu identique à la vue standard
 - Gestion des événements utilisateur
 - Appels RPC pour charger les données
 
@@ -194,8 +193,8 @@ Configuration des champs en mode liste
 - **CSS** : `static/src/css/dashboard.css` - Styles personnalisés
 - **JavaScript** :
   - `static/src/js/dashboard_view.js` - Contrôleur principal
+  - `static/src/js/graph_patch.js`, `static/src/js/pivot_patch.js` - Patchs des vues graphique et tableau croisé d'Odoo
   - `static/src/js/custom_favorite_item.js` - Gestion des favoris
-- **Bibliothèques** : Chart.js pour le rendu des graphiques
 
 ## 📦 Installation
 
@@ -283,7 +282,7 @@ Les paramètres suivants peuvent être configurés :
 - `graph_measure` : Champ numérique à mesurer
 - `graph_groupbys` : Liste des groupements (séparés par virgule)
 - `graph_chart_type` : Type de graphique (bar/line/pie)
-- `graph_aggregator` : Fonction d'agrégation (sum/avg/min/max/count)
+- `measure_type` = `ratio` avec `numerator_field_ids` / `denominator_field_ids` : Taux en %
 
 ### Personnalisation des pivots
 Les paramètres suivants peuvent être configurés :
@@ -313,11 +312,17 @@ Les domaines et contextes des recherches enregistrées sont respectés :
 - Vérifiez que les champs configurés existent dans le modèle
 
 ### Les graphiques ne s'affichent pas
-- Vérifiez que Chart.js est bien chargé
 - Vérifiez la configuration de la mesure et des groupements
 - Consultez la console JavaScript du navigateur
 
 ## 📝 Notes de version
+
+### Version 0.13 (18.0.2.0.13)
+- **Graphique en vraie vue Odoo** (V2) : vue graphique d'Odoo montée dans la tuile (même principe que le Kanban et le tableau croisé), tuile et plein écran identiques
+- Patch de la vue graphique (`graph_patch.js`), actif seulement avec la clé de contexte `is_tdb_graph` : Taux (Σ ÷ Σ dans le même `read_group`, sommes dans l'infobulle), tri sur le libellé décroissant, Top N après le tri, légende masquée, tri sur le total du camembert
+- Tri sur le total : `graph_order` standard ; barres empilées avec 2 regroupements (sauf Taux)
+- Rendu du module supprimé pour ce mode (`_get_graph_data`, `_get_graph_ratio_data`, dessin Chart.js) ; Chart.js retiré des assets (chargé par la vue d'Odoo)
+- Sans migration : réglages existants lus tels quels
 
 ### Version 0.12 (18.0.2.0.12)
 - **Tableau croisé en vraie vue Odoo** (V1) : vue pivot d'Odoo montée dans la tuile (même principe que le Kanban), tuile et plein écran identiques

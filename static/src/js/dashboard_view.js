@@ -5,14 +5,13 @@ import { registry } from "@web/core/registry";
 import { FormController } from "@web/views/form/form_controller";
 import { rpc } from "@web/core/network/rpc";
 import { useService } from "@web/core/utils/hooks";
-import { getColor } from "@web/core/colors/colors";
 import { mountComponent } from "@web/env";
 import { View } from "@web/views/view";
 
-// Composant minimal qui monte une vraie vue Odoo du modèle cible (Kanban ou tableau croisé) :
+// Composant minimal qui monte une vraie vue Odoo du modèle cible (Kanban, graphique ou tableau croisé) :
 // rendu strictement identique à la vue standard (mêmes templates/widgets).
 // Kanban : clic sur une carte ouvre la fiche via le callback openRecord.
-// Tableau croisé : réglages de la ligne passés par le contexte (voir pivot_patch.js).
+// Graphique et tableau croisé : réglages de la ligne passés par le contexte (voir graph_patch.js, pivot_patch.js).
 class DashboardOdooView extends Component {
     static template = xml`<View t-props="viewProps"/>`;
     static components = { View };
@@ -600,7 +599,7 @@ export class DashboardFormController extends FormController {
         }
 
         // Si la tuile n'est plus une vue Odoo montée (changement de mode), détruire la vue montée précédemment
-        if (!['kanban', 'pivot'].includes(data.type) && this.kanbanApps[lineId]) {
+        if (!['kanban', 'pivot', 'graph'].includes(data.type) && this.kanbanApps[lineId]) {
             this.kanbanApps[lineId].destroy();
             delete this.kanbanApps[lineId];
         }
@@ -615,10 +614,8 @@ export class DashboardFormController extends FormController {
                 this.renderListData(container, data);
                 break;
             case 'graph':
-                this.renderGraphData(container, data);
-                break;
             case 'pivot':
-                this.renderPivotData(lineId, container, data);
+                this.renderReportView(lineId, container, data);
                 break;
             case 'kanban':
                 this.renderKanbanData(lineId, container, data);
@@ -657,20 +654,21 @@ export class DashboardFormController extends FormController {
         }
     }
 
-    async renderPivotData(lineId, container, data) {
+    // Vue graphique ou tableau croisé d'Odoo (data.type), réglages de la ligne dans le contexte
+    async renderReportView(lineId, container, data) {
         if (this.kanbanApps[lineId]) {
             this.kanbanApps[lineId].destroy();
             delete this.kanbanApps[lineId];
         }
 
         container.innerHTML = '';
-        container.className = "dashboard-item h-100 o_pivot_dashboard_tile";
+        container.className = `dashboard-item h-100 o_${data.type}_dashboard_tile`;
 
         try {
             const app = await mountComponent(DashboardOdooView, container, {
                 env: this.env,
                 props: {
-                    type: "pivot",
+                    type: data.type,
                     resModel: data.model,
                     domain: data.domain || [],
                     context: data.context || {},
@@ -678,7 +676,8 @@ export class DashboardFormController extends FormController {
             });
             this.kanbanApps[lineId] = app;
         } catch (error) {
-            this.renderError(lineId, "Erreur lors de l'affichage du tableau croisé: " + error.message);
+            const label = data.type === 'graph' ? "du graphique" : "du tableau croisé";
+            this.renderError(lineId, `Erreur lors de l'affichage ${label}: ` + error.message);
         }
     }
 
@@ -801,111 +800,6 @@ export class DashboardFormController extends FormController {
         
         container.innerHTML = html;
         container.className = "dashboard-item h-100 d-flex flex-column";
-    }
-
-    renderGraphData(container, data) {
-        // Préparer un canvas pour dessiner un vrai graphique si Chart.js est dispo
-        const chartId = `chart_${Math.random().toString(36).slice(2)}`;
-        const isPieChart = (data.chart_type || 'bar') === 'pie';
-        const paddingClass = isPieChart ? 'p-1' : 'p-2';
-        const titleMargin = isPieChart ? 'mb-0' : 'mb-1';
-        // Pour le titre : utiliser measure_label (mode stacked) ou label du 1er dataset
-        const graphTitle = data.measure_label || data.data?.datasets?.[0]?.label || 'Graphique';
-        const showDataTitle = data.show_data_title !== undefined ? data.show_data_title : true;
-        
-        let titleHtml = '';
-        if (showDataTitle) {
-            titleHtml = `<div class="${titleMargin}">
-                <h6 class="mb-0 small" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${graphTitle}">${graphTitle}</h6>
-            </div>`;
-        }
-        
-        let html = `<div class="${paddingClass} h-100 d-flex flex-column">
-            ${titleHtml}
-            <div class="flex-grow-1 position-relative" style="min-height: 0;">
-                <canvas id="${chartId}" style="max-height: 100%; max-width: 100%;"></canvas>
-            </div>
-        </div>`;
-        container.innerHTML = html;
-        container.className = "dashboard-item h-100";
-
-        const datasets = data.data?.datasets || [];
-        const labels = data.data?.labels || [];
-        if (!datasets.length) {
-            container.innerHTML = '<div class="alert alert-info m-2">Aucune donnée graphique disponible</div>';
-            return;
-        }
-
-        // Si Chart global est disponible (injecté par Odoo web), dessiner; sinon fallback texte
-    const el = document.getElementById(chartId);
-    if (window.Chart && el) {
-            const showLegend = data.show_legend !== undefined ? data.show_legend : true;
-            const chartType = data.chart_type || 'bar';
-            const isPieChart = chartType === 'pie';
-            const isStacked = data.stacked === true;
-            
-            // Options spécifiques selon le type de graphique
-            const chartOptions = {
-                responsive: true,
-                maintainAspectRatio: false,
-                layout: {
-                    padding: isPieChart ? 2 : 10
-                },
-                plugins: {
-                    legend: {
-                        display: showLegend,
-                        position: isPieChart ? 'right' : 'top',
-                        labels: {
-                            boxWidth: isPieChart ? 10 : 40,
-                            padding: isPieChart ? 4 : 10,
-                            font: {
-                                size: isPieChart ? 9 : 12
-                            }
-                        }
-                    }
-                }
-            };
-            
-            // Ajouter les scales uniquement pour les graphiques bar et line
-            if (!isPieChart) {
-                chartOptions.scales = {
-                    x: { stacked: isStacked },
-                    y: { beginAtZero: true, stacked: isStacked }
-                };
-            }
-
-            // Construire les datasets Chart.js avec les couleurs Odoo
-            // Une couleur par série (2e regroupement) dès qu'il y a plusieurs datasets
-            // (empilé ou groupé) ; sinon une couleur par catégorie (1 seul dataset).
-            const chartDatasets = datasets.map((ds, index) => ({
-                label: ds.label,
-                data: ds.data,
-                backgroundColor: datasets.length > 1
-                    ? getColor(index, undefined, datasets.length)
-                    : ds.data.map((_, i) => getColor(i, undefined, ds.data.length)),
-                borderWidth: 1,
-            }));
-            
-            new window.Chart(el.getContext('2d'), {
-                type: chartType,
-                data: { labels, datasets: chartDatasets },
-                options: chartOptions
-            });
-        } else {
-            // Fallback: valeurs en gros (premier dataset uniquement)
-            const dataset = datasets[0];
-            let fallback = '<div class="text-center p-4 h-100 d-flex flex-column justify-content-center">';
-            fallback += `<h5 class="mb-3">${dataset.label}</h5>`;
-            fallback += '<div class="row flex-grow-1 align-items-center">';
-            for (let i = 0; i < labels.length; i++) {
-                fallback += `<div class="col text-center">
-                    <div class="display-4 text-primary mb-2">${dataset.data[i]}</div>
-                    <div class="small text-muted">${labels[i]}</div>
-                </div>`;
-            }
-            fallback += '</div></div>';
-            container.innerHTML = fallback;
-        }
     }
 
     formatNumber(value) {
@@ -1055,15 +949,9 @@ registry.category("views").add("form", {
             }
         }
         
-        renderGraphData(container, data) {
+        async renderReportView(lineId, container, data) {
             if (this.isDashboard()) {
-                return DashboardFormController.prototype.renderGraphData.call(this, container, data);
-            }
-        }
-        
-        async renderPivotData(lineId, container, data) {
-            if (this.isDashboard()) {
-                return DashboardFormController.prototype.renderPivotData.call(this, lineId, container, data);
+                return DashboardFormController.prototype.renderReportView.call(this, lineId, container, data);
             }
         }
 
