@@ -448,6 +448,9 @@ class IsTableauDeBordLine(models.Model):
     pivot_row_groupby = fields.Char('Pivot: Groupe lignes')
     pivot_col_groupby = fields.Char('Pivot: Groupe colonnes')
     pivot_measure     = fields.Char('Pivot: Mesure (champ numérique)')
+    # Colonnes du tableau croisé dans l'ordre : pivot_measure (technique) est recalculé à partir d'elles
+    pivot_measure_ids = fields.One2many(
+        'is.tableau.de.bord.line.measure', 'line_id', copy=True, string='Colonnes du tableau croisé')
     pivot_sort_by = fields.Selection([
         ('row', 'Tri des lignes'),
         ('total', 'Tri des totaux'),
@@ -852,17 +855,66 @@ class IsTableauDeBordLine(models.Model):
                         vals[key] = value
 
         if not any(vals.get('tableau_id') and 'ligne' not in vals and 'colonne' not in vals for vals in vals_list):
-            return super().create(vals_list)
-        # Placement une tuile après l'autre (chaque tuile tient compte des précédentes)
-        records = self.browse()
-        for vals in vals_list:
-            if vals.get('tableau_id') and 'ligne' not in vals and 'colonne' not in vals:
-                tableau = self.env['is.tableau.de.bord'].browse(vals['tableau_id'])
-                width = GRID_WIDTHS.get(str(vals.get('width') or '6'), 30)
-                height = max(1, int(vals.get('height') or 400) // 100)
-                vals['ligne'], vals['colonne'] = self._get_next_grid_position(tableau, width, height)
-            records |= super().create([vals])
+            records = super().create(vals_list)
+        else:
+            # Placement une tuile après l'autre (chaque tuile tient compte des précédentes)
+            records = self.browse()
+            for vals in vals_list:
+                if vals.get('tableau_id') and 'ligne' not in vals and 'colonne' not in vals:
+                    tableau = self.env['is.tableau.de.bord'].browse(vals['tableau_id'])
+                    width = GRID_WIDTHS.get(str(vals.get('width') or '6'), 30)
+                    height = max(1, int(vals.get('height') or 400) // 100)
+                    vals['ligne'], vals['colonne'] = self._get_next_grid_position(tableau, width, height)
+                records |= super().create([vals])
+        for record, vals in zip(records, vals_list):
+            record._sync_pivot_measures(vals)
         return records
+
+    def _sync_pivot_measures(self, vals):
+        """Colonnes du tableau croisé et champ technique pivot_measure gardés cohérents :
+        colonnes modifiées (fiche) -> pivot_measure recalculé ; pivot_measure seul (favori, import JSON)
+        -> colonnes recréées"""
+        if self.env.context.get('tdb_measure_sync'):
+            return
+        for record in self:
+            if 'pivot_measure_ids' in vals:
+                record._set_pivot_measure_from_ids()
+            elif vals.get('pivot_measure'):
+                record._set_ids_from_pivot_measure()
+
+    def _set_pivot_measure_from_ids(self):
+        self.ensure_one()
+        names = [m._get_measure_name() for m in self.pivot_measure_ids.sorted(lambda m: (m.sequence, m.id))]
+        value = ','.join(n for n in names if n) or False
+        if value != (self.pivot_measure or False):
+            self.with_context(tdb_measure_sync=True).write({'pivot_measure': value})
+
+    def _set_ids_from_pivot_measure(self):
+        """Colonnes recréées depuis pivot_measure ; champs lus dans ir.model.fields (aussi pendant une
+        migration, où les modèles des modules suivants ne sont pas encore dans le registre). Nom inconnu :
+        pas de colonne, pivot_measure gardé tel quel"""
+        self.ensure_one()
+        IrFields = self.env['ir.model.fields']
+        commands = [(5, 0, 0)]
+        for i, name in enumerate(n.strip() for n in (self.pivot_measure or '').split(',')):
+            vals = {'sequence': (i + 1) * 10}
+            if name == '__count':
+                vals['kind'] = 'count'
+            elif name == '__tdb_ratio':
+                vals['kind'] = 'ratio'
+            else:
+                field = IrFields._get(self.model_id.model, name) if name and self.model_id else IrFields
+                if not field:
+                    continue
+                vals.update(kind='field', field_id=field.id)
+            commands.append((0, 0, vals))
+        self.with_context(tdb_measure_sync=True).write({'pivot_measure_ids': commands})
+
+    @api.onchange('pivot_measure_ids')
+    def _onchange_pivot_measure_ids(self):
+        """Fiche : champ technique pivot_measure mis à jour au fil de la saisie des colonnes"""
+        names = [m._get_measure_name() for m in self.pivot_measure_ids.sorted('sequence')]
+        self.pivot_measure = ','.join(n for n in names if n) or False
 
     @api.model
     def save_grid_positions(self, positions):
@@ -884,8 +936,11 @@ class IsTableauDeBordLine(models.Model):
                 for key, value in extracted.items():
                     if key not in vals or not vals[key]:
                         vals[key] = value
-        
-        return super().write(vals)
+
+        result = super().write(vals)
+        if 'pivot_measure_ids' in vals or 'pivot_measure' in vals:
+            self._sync_pivot_measures(vals)
+        return result
 
 
     def action_refresh_from_filter(self):
@@ -1299,6 +1354,39 @@ class IsTableauDeBordLineRange(models.Model):
             empty = record.line_id.range_ids.filtered(lambda r: not (r.value_from or '').strip())
             if len(empty) > 1:
                 raise ValidationError("Plages de couleur : une seule plage sans valeur « À partir de »")
+
+
+class IsTableauDeBordLineMeasure(models.Model):
+    """Colonne (mesure) du tableau croisé : champ du modèle, nombre d'enregistrements ou Taux"""
+    _name = 'is.tableau.de.bord.line.measure'
+    _description = 'Colonne du tableau croisé du tableau de bord'
+    _order = 'line_id, sequence, id'
+
+    line_id = fields.Many2one('is.tableau.de.bord.line', string='Ligne', required=True, ondelete='cascade')
+    sequence = fields.Integer('Séquence', default=10)
+    kind = fields.Selection([
+        ('field', 'Champ'),
+        ('count', "Nombre d'enregistrements"),
+        ('ratio', 'Taux'),
+    ], string='Type', required=True, default='field')
+    field_id = fields.Many2one(
+        'ir.model.fields', string='Champ', ondelete='cascade',
+        domain="[('model_id', '=', parent.model_id), ('ttype', 'in', ['integer', 'float', 'monetary', 'boolean'])]")
+
+    @api.constrains('kind', 'field_id')
+    def _check_field(self):
+        for record in self:
+            if record.kind == 'field' and not record.field_id:
+                raise ValidationError("Colonnes du tableau croisé : choisir le champ")
+
+    def _get_measure_name(self):
+        """Nom de la mesure pour la vue pivot (None si incomplète)"""
+        self.ensure_one()
+        if self.kind == 'count':
+            return '__count'
+        if self.kind == 'ratio':
+            return '__tdb_ratio'
+        return self.field_id.name or None
 
 
 class IsTableauDeBordFilterDef(models.Model):

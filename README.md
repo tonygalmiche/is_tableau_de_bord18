@@ -295,7 +295,7 @@ Les paramètres suivants peuvent être configurés :
 Les paramètres suivants peuvent être configurés :
 - `pivot_row_groupby` : Groupement en lignes
 - `pivot_col_groupby` : Groupement en colonnes
-- `pivot_measure` : Champ numérique à mesurer
+- `pivot_measure` : mesures (colonnes) séparées par des virgules ; recalculé depuis la liste à poignées « Colonnes du tableau croisé » (`pivot_measure_ids` : champ, nombre d'enregistrements ou Taux)
 - `numerator_field_ids` / `denominator_field_ids` (et `ratio_label`) : colonne Taux en %
 - `badge_field_id` avec `range_ids` : mesure en pastille de couleur
 

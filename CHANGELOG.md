@@ -2,6 +2,12 @@
 
 Module `is_tableau_de_bord18`. Version 0.N = `18.0.2.0.N` dans le manifeste. Date : premier commit de la version (0.3 et 0.4 : premier commit du dépôt, numéro absent de l'historique).
 
+## 0.27 — 07/12/2026
+- **Colonnes du tableau croisé** : liste à poignées dans la fiche de la ligne (champ, nombre d'enregistrements ou Taux), ordre à la souris ; « Pivot : Mesure » (technique, lecture seule) recalculé à partir d'elle
+- Favori ou import JSON (`pivot_measure`) : colonnes recréées depuis le champ technique ; clés JSON inchangées
+- Nouveau modèle `is.tableau.de.bord.line.measure`
+- Migration : colonnes créées depuis `pivot_measure` sur les lignes existantes, même ordre (affichage inchangé)
+
 ## 0.26 — 07/12/2026
 - **Correction** : graphique ou tableau croisé sans mesure sur la ligne : la mesure du favori n'était plus reprise depuis les vues Odoo (0.12, 0.13), la tuile comptait les enregistrements (ex. « CA Facturé par année » chez Opta-S)
 - Migration : mesure, regroupements et type de graphique du favori copiés sur les lignes qui ne les ont pas (comme l'affichage jusqu'en 0.11) ; graphique sur un champ : « Type de mesure » Somme et « Champ mesure » renseignés

@@ -152,6 +152,15 @@
                             <field name="graph_measure" readonly="1" force_save="1"/>
                         </group>
                     </group>
+                    <group invisible="display_mode != 'pivot'" string="Colonnes du tableau croisé (ordre à la souris)">
+                        <field name="pivot_measure_ids" nolabel="1" colspan="2">
+                            <list editable="bottom">
+                                <field name="sequence" widget="handle"/>
+                                <field name="kind"/>
+                                <field name="field_id" options="{'no_create': True, 'no_open': True}" invisible="kind != 'field'" required="kind == 'field'"/>
+                            </list>
+                        </field>
+                    </group>
                     <group invisible="display_mode != 'pivot'">
                         <group string="Options du tableau croisé">
                             <field name="show_data_title"/>
