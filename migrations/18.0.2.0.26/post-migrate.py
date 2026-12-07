@@ -49,13 +49,14 @@ def migrate(cr, version):
     for line in lines:
         context = _get_context(line.filter_id)
         model_name = line.model_id.model
-        model = env.get(model_name) if model_name else None
-        if not context or model is None:
+        if not context or not model_name:
             continue
 
-        def known(name):
-            # Champ du modèle (regroupement « champ:période » accepté) ou nombre d'enregistrements
-            return name == '__count' or name.split(':')[0] in model._fields
+        def known(name, model_name=model_name):
+            # Champ du modèle (regroupement « champ:période » accepté) ou nombre d'enregistrements ;
+            # lu dans ir.model.fields : pendant la migration, les modules chargés après celui-ci
+            # (account, crm…) ne sont pas encore dans le registre
+            return name == '__count' or bool(IrFields._get(model_name, name.split(':')[0]))
 
         vals = {}
         if line.display_mode == 'graph':
