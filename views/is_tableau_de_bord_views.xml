@@ -157,7 +157,7 @@
                             <list editable="bottom">
                                 <field name="sequence" widget="handle"/>
                                 <field name="kind"/>
-                                <field name="field_id" options="{'no_create': True, 'no_open': True}" invisible="kind != 'field'" required="kind == 'field'"/>
+                                <field name="field_id" context="{'hide_model': 1}" options="{'no_create': True, 'no_open': True}" invisible="kind != 'field'" required="kind == 'field'"/>
                             </list>
                         </field>
                     </group>
