@@ -6,7 +6,7 @@
   # entrée datée en tête de CHANGELOG.md (« ## 0.N — JJ/MM/AAAA »), 3) si une migration de données est
   # nécessaire, créer migrations/<version>/post-migrate.py (le dossier doit correspondre
   # exactement à cette version pour être exécuté).
-  "version"   : "18.0.2.0.25",
+  "version"   : "18.0.2.0.26",
   "author"    : "InfoSaône / Tony Galmiche",
   "maintainer": "InfoSaône",
   "website"   : "http://www.infosaone.com",

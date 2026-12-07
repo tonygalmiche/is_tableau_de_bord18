@@ -2,6 +2,10 @@
 
 Module `is_tableau_de_bord18`. Version 0.N = `18.0.2.0.N` dans le manifeste. Date : premier commit de la version (0.3 et 0.4 : premier commit du dépôt, numéro absent de l'historique).
 
+## 0.26 — 07/12/2026
+- **Correction** : graphique ou tableau croisé sans mesure sur la ligne : la mesure du favori n'était plus reprise depuis les vues Odoo (0.12, 0.13), la tuile comptait les enregistrements (ex. « CA Facturé par année » chez Opta-S)
+- Migration : mesure, regroupements et type de graphique du favori copiés sur les lignes qui ne les ont pas (comme l'affichage jusqu'en 0.11) ; graphique sur un champ : « Type de mesure » Somme et « Champ mesure » renseignés
+
 ## 0.25 — 06/12/2026
 - **Pastille de couleur en tableau croisé** (D10) : valeurs d'une mesure dans une pastille de la couleur de la plage atteinte ; hors plage : affichage normal
 - Fiche de la ligne (mode Tableau croisé) : « Mesure en pastille » et plages « Couleur selon la valeur » (déjà utilisées par l'indicateur)
